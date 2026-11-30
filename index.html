@@ -219,6 +219,30 @@ textarea{resize:vertical;min-height:80px;}
 .mat-check-item:hover{background:var(--bg);}
 .mat-check-item input[type=checkbox]{width:15px;height:15px;accent-color:var(--company-color);cursor:pointer;}
 .badge-reserve{background:#7c3aed;color:#fff;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:500;}
+/* ── Entretien / inspection visuelle ── */
+.ent-sec{font-size:13px;font-weight:600;color:var(--company-color);margin:18px 0 8px;padding-bottom:6px;border-bottom:2px solid var(--border)}
+.ent-grid{padding:0;gap:12px 16px}
+.ent-chk{width:100%;border-collapse:collapse;font-size:13px}
+.ent-chk th{text-align:left;font-size:12px;color:var(--text2);padding:10px 0 4px;background:none}
+.ent-chk td{padding:6px 0;border-bottom:1px solid var(--border);vertical-align:middle}
+.ent-opts{display:flex;gap:4px;justify-content:flex-end}
+.ent-opts label{cursor:pointer;margin:0}
+.ent-opts input{position:absolute;opacity:0;width:1px;height:1px}
+.ent-opts span{display:inline-block;min-width:46px;text-align:center;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-weight:600;color:var(--text3)}
+.ent-opts input:focus-visible+span{outline:2px solid var(--company-color)}
+.ent-opts input[value=C]:checked+span{background:var(--teal-light);color:var(--teal);border-color:var(--teal)}
+.ent-opts input[value=NC]:checked+span{background:var(--red-light);color:var(--red);border-color:var(--red)}
+.ent-opts input[value=NA]:checked+span{background:var(--surface2);color:var(--text);border-color:var(--text3)}
+.ent-dec{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.ent-dec label{cursor:pointer;margin:0}
+.ent-dec input{position:absolute;opacity:0;width:1px;height:1px}
+.ent-dec span{display:block;height:100%;border:2px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-size:13px;font-weight:600}
+.ent-dec span small{display:block;font-weight:400;font-size:11px;color:var(--text3);margin-top:2px}
+.ent-dec input:focus-visible+span{outline:2px solid var(--company-color)}
+.ent-dec input.ok:checked+span{border-color:var(--teal);background:var(--teal-light)}
+.ent-dec input.warn:checked+span{border-color:var(--amber);background:var(--amber-light)}
+.ent-dec input.alert:checked+span{border-color:var(--red);background:var(--red-light)}
+@media(max-width:640px){.ent-grid{grid-template-columns:1fr}.ent-dec{grid-template-columns:1fr 1fr}.ent-chk tr.it{display:grid;gap:4px}.ent-opts{justify-content:flex-start}}
 /* ── TOAST ──────────────────────────────────────────────── */
 #ap-toast{position:fixed;bottom:24px;right:24px;z-index:9999;max-width:380px;padding:13px 20px;border-radius:10px;font-size:14px;font-weight:500;box-shadow:0 4px 24px rgba(0,0,0,.22);transition:opacity .5s;opacity:0;pointer-events:none;line-height:1.4;}
 /* ── ARCHIVES JOURNAL ───────────────────────────────────── */
@@ -1603,6 +1627,63 @@ textarea{resize:vertical;min-height:80px;}
 </div>
 
 <!-- MODAL DETAIL MATERIEL -->
+<!-- MODAL ENTRETIEN — INSPECTION VISUELLE (TIV) -->
+<div class="modal-bg" id="modal-entretien">
+  <div class="modal" style="width:780px;max-width:96vw;display:flex;flex-direction:column;max-height:94vh">
+    <div class="modal-header">
+      <div><strong>🛠 Entretien — Inspection visuelle</strong><div id="ent-sub" style="font-size:12px;color:var(--text3);margin-top:2px"></div></div>
+      <button class="btn btn-sm" onclick="closeModal('modal-entretien')">&#10005;</button>
+    </div>
+    <div style="padding:0 20px 20px;overflow-y:auto;flex:1">
+      <input type="hidden" id="ent-edit-id">
+      <div class="ent-sec">1 · Inspection</div>
+      <div class="form-grid ent-grid">
+        <div class="form-group"><label>Société</label><input id="ent-societe" readonly style="background:var(--surface2)"></div>
+        <div class="form-group"><label>Date de l'inspection *</label><input type="date" id="ent-date" onchange="entAutoDates()"></div>
+        <div class="form-group"><label>Inspecteur (TIV) *</label><input id="ent-inspecteur" placeholder="Prénom Nom"></div>
+        <div class="form-group"><label>N° de carte TIV</label><input id="ent-carte"></div>
+        <div class="form-group full"><label>Lieu</label><input id="ent-lieu" placeholder="Atelier, base, bateau…"></div>
+      </div>
+      <div class="ent-sec">2 · Identification du bloc</div>
+      <div class="form-grid ent-grid">
+        <div class="form-group"><label>Code matériel</label><input id="ent-code" readonly style="background:var(--surface2)"></div>
+        <div class="form-group"><label>N° de série *</label><input id="ent-serie"></div>
+        <div class="form-group"><label>Fabricant</label><input id="ent-fabricant" list="ent-fabs"></div>
+        <div class="form-group"><label>Matériau</label><select id="ent-materiau"><option>Acier</option><option>Aluminium</option><option>Composite</option></select></div>
+        <div class="form-group"><label>Capacité (L)</label><input id="ent-capacite" type="number" step="0.1" min="0"></div>
+        <div class="form-group"><label>Pression de service (bar)</label><input id="ent-ps" type="number" min="0"></div>
+        <div class="form-group"><label>Pression d'épreuve (bar)</label><input id="ent-pe" type="number" min="0"></div>
+        <div class="form-group"><label>Date de fabrication</label><input id="ent-fabrication" type="month"></div>
+        <div class="form-group"><label>Dernière requalification</label><input id="ent-requalif" type="date" onchange="entAutoDates(true)"></div>
+        <div class="form-group"><label>Robinetterie</label><select id="ent-robinet"><option>DIN</option><option>Étrier</option><option>DIN / étrier (convertible)</option><option>Double sortie</option></select></div>
+        <div class="form-group"><label>Gaz</label><select id="ent-gaz"><option>Air</option><option>Nitrox</option><option>Oxygène</option><option>Trimix</option></select></div>
+      </div>
+      <datalist id="ent-fabs"><option>Roth</option><option>Faber</option><option>Luxfer</option><option>Vitkovice</option><option>Eurocylinder</option><option>Catalina</option></datalist>
+      <div class="ent-sec" style="display:flex;align-items:center;justify-content:space-between;gap:10px">3 · Points de contrôle <button type="button" class="btn btn-sm" onclick="entToutConforme()">Tout conforme</button></div>
+      <div style="font-size:11px;color:var(--text3);margin:-4px 0 6px">C = conforme · NC = non conforme · S.O. = sans objet</div>
+      <table class="ent-chk" id="ent-chk"></table>
+      <div class="ent-sec">4 · Décision et échéances</div>
+      <div id="ent-nc-alert" style="display:none;background:var(--red-light);color:var(--red);border-radius:var(--radius);padding:10px 12px;font-size:12px;margin-bottom:10px"></div>
+      <div class="ent-dec" id="ent-dec"></div>
+      <div class="form-grid ent-grid">
+        <div class="form-group"><label>Prochaine TIV</label><input type="date" id="ent-prochaine-tiv"><span style="font-size:11px;color:var(--text3)">Calculée à +1 an, modifiable</span></div>
+        <div class="form-group"><label>Prochaine requalification</label><input type="date" id="ent-prochaine-requalif"><span style="font-size:11px;color:var(--text3)">Dernière requalification +5 ans, à vérifier</span></div>
+        <div class="form-group"><label>N° de macaron / étiquette</label><input id="ent-macaron"></div>
+        <div class="form-group" style="justify-content:center"><label style="display:flex;gap:8px;align-items:center;font-weight:400;cursor:pointer"><input type="checkbox" id="ent-maj-revision" checked style="width:16px;height:16px"> Reporter la prochaine TIV comme date de révision du matériel</label></div>
+        <div class="form-group full"><label>Observations / actions correctives</label><textarea id="ent-obs" rows="3"></textarea></div>
+      </div>
+      <div class="ent-sec">Historique des inspections de ce matériel</div>
+      <div id="ent-histo"></div>
+    </div>
+    <div class="modal-footer" style="flex-wrap:wrap">
+      <span id="ent-msg" style="flex:1;font-size:12px;color:var(--red);align-self:center"></span>
+      <button class="btn" onclick="closeModal('modal-entretien')">Annuler</button>
+      <button class="btn btn-edit" onclick="exportEntretienPDF()">📄 Exporter PDF</button>
+      <button class="btn btn-primary" id="ent-save-btn" onclick="saveEntretien()">💾 Enregistrer</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-mat-detail">
   <div class="modal" style="width:620px">
     <div class="modal-header">
@@ -2042,6 +2123,7 @@ function renderMatTable(co, st){
         <td style="white-space:nowrap">
           <button class="btn btn-sm" onclick="openMatDetail('${m.id||m.code}')">Voir</button>
           ${(getUserRole()==='admin'||currentCompany===(SB_PROFILE&&SB_PROFILE.entreprise_id))?`
+          <button class="btn btn-sm btn-edit" onclick="openEntretien('${m.id||m.code}')" style="margin-left:4px" title="Inspection visuelle / entretien">🛠 Entretien</button>
           <button class="btn btn-sm btn-edit" onclick="openMatEdit('${m.id||m.code}')" style="margin-left:4px">✏️</button>
           ${canManageEvtPret()?`<button class="btn btn-sm btn-edit" onclick="openImmobilisationModal('${m.id||m.code}')" style="margin-left:4px" title="Programmer une immobilisation">📅</button>`:''}
           <button class="btn btn-sm btn-danger" onclick="deleteMat('${m.id||m.code}')" style="margin-left:4px">🗑</button>
@@ -8889,5 +8971,216 @@ function libererMateriel(matId){
     </div>
   </div>
 </div>
+<script>
+/* ══════════════════════════════════════════════════════════
+   ENTRETIEN — INSPECTION VISUELLE DES BLOCS (TIV)
+   Stockage : localStorage 'atelierPro_entretiens' + table Supabase 'entretiens'
+   ══════════════════════════════════════════════════════════ */
+const ENT_ITEMS=[
+  ['Extérieur',[['marquages','Marquages lisibles (n° série, PS, PE, poinçons)'],['corrExt','Corrosion extérieure'],['chocs','Chocs, bosses, déformations'],['rayures','Rayures, entailles, criques'],['chaleur','Traces de chaleur, brûlure ou arc'],['culot','Culot et pied de bloc'],['peinture','Revêtement / peinture']]],
+  ['Col et filetage',[['col','Col (fissures, corrosion)'],['filCol','Filetage du col']]],
+  ['Intérieur',[['humid','Présence d\'eau ou d\'humidité'],['corrInt','Corrosion intérieure'],['depots','Dépôts, huile, odeur']]],
+  ['Robinetterie',[['robCorps','Corps du robinet'],['robFil','Filetage et joint torique'],['robVolant','Volant / manœuvre'],['robSortie','Sortie et bouchon de protection']]]
+];
+const ENT_KEYS=ENT_ITEMS.flatMap(g=>g[1].map(i=>i[0]));
+const ENT_LABEL=Object.fromEntries(ENT_ITEMS.flatMap(g=>g[1]));
+const ENT_DECS=[['Apte','Remis en service','ok'],['Apte après remise en état','Nettoyage, pièce changée…','warn'],['Inapte – requalification','Envoi en requalification','alert'],['Inapte – rebut','Bloc à retirer','alert']];
+const ENT_FIELDS=['date','inspecteur','carte','lieu','serie','fabricant','materiau','capacite','ps','pe','fabrication','requalif','robinet','gaz','prochaine-tiv','prochaine-requalif','macaron','obs'];
+let _entMat=null;
+
+function _entEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function _entFr(d){return d?String(d).slice(0,10).split('-').reverse().join('/'):'—';}
+function _entAddYears(d,n){if(!d)return '';const x=new Date(d+'T12:00:00');x.setFullYear(x.getFullYear()+n);return x.toISOString().slice(0,10);}
+function _entId(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():'ent-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+function _entDecCls(d){return (ENT_DECS.find(x=>x[0]===d)||[])[2]||'info';}
+
+function _entLoadAll(){try{return JSON.parse(localStorage.getItem('atelierPro_entretiens')||'{}');}catch(e){return {};}}
+function _entSaveAll(all){try{localStorage.setItem('atelierPro_entretiens',JSON.stringify(all));}catch(e){console.warn('[entretien] localStorage',e);}}
+function getEntretiens(co){
+  if(!state[co]) return [];
+  if(!state[co].entretiens){const all=_entLoadAll();state[co].entretiens=all[co]||[];}
+  return state[co].entretiens;
+}
+function _entPersist(co){const all=_entLoadAll();all[co]=state[co].entretiens||[];_entSaveAll(all);}
+function _entForMat(mat){const k=String(mat.id||mat.code);return getEntretiens(currentCompany).filter(e=>String(e.materielId)===k||e.materielCode===mat.code).sort((a,b)=>(b.date||'').localeCompare(a.date||''));}
+
+function _entBuildStatic(){
+  const chk=document.getElementById('ent-chk');
+  if(chk.dataset.built) return;
+  chk.innerHTML=ENT_ITEMS.map(([g,its])=>`<tr><th colspan="2">${g}</th></tr>`+its.map(([k,l])=>`<tr class="it"><td>${l}</td><td><div class="ent-opts" role="radiogroup" aria-label="${_entEsc(l)}">${[['C','C'],['NC','NC'],['NA','S.O.']].map(([v,t])=>`<label><input type="radio" name="ent-c-${k}" value="${v}"><span>${t}</span></label>`).join('')}</div></td></tr>`).join('')).join('');
+  document.getElementById('ent-dec').innerHTML=ENT_DECS.map(([v,s,c])=>`<label><input type="radio" name="ent-decision" value="${v}" class="${c}"><span>${v}<small>${s}</small></span></label>`).join('');
+  document.getElementById('modal-entretien').addEventListener('change',e=>{if(e.target.name&&(e.target.name.startsWith('ent-c-')||e.target.name==='ent-decision'))entCheckNC();});
+  chk.dataset.built='1';
+}
+function _entV(id){const el=document.getElementById('ent-'+id);return el?el.value.trim():'';}
+function _entSet(id,v){const el=document.getElementById('ent-'+id);if(el)el.value=v??'';}
+
+function openEntretien(matId, entId){
+  ensureMatState(COMPANIES[currentCompany]);
+  const mat=state[currentCompany].materiels.find(m=>m.id===matId||m.code===matId);
+  if(!mat) return;
+  _entMat=mat;
+  _entBuildStatic();
+  const co=COMPANIES[currentCompany];
+  document.getElementById('ent-sub').textContent=mat.code+' — '+mat.nom+' · '+co.name;
+  ENT_FIELDS.forEach(f=>_entSet(f,''));
+  document.querySelectorAll('#modal-entretien input[type=radio]').forEach(r=>r.checked=false);
+  document.getElementById('ent-msg').textContent='';
+  document.getElementById('ent-maj-revision').checked=true;
+  _entSet('societe',co.name); _entSet('code',mat.code); _entSet('serie',mat.serie||'');
+  _entSet('materiau','Acier'); _entSet('robinet','DIN'); _entSet('gaz','Air');
+  const histo=_entForMat(mat);
+  const existing=entId?histo.find(e=>e.id===entId):null;
+  if(existing){
+    _entSet('edit-id',existing.id);
+    ENT_FIELDS.forEach(f=>_entSet(f,existing[f]));
+    ENT_KEYS.forEach(k=>{const v=existing.controles&&existing.controles[k];const r=v&&document.querySelector(`[name="ent-c-${k}"][value="${v}"]`);if(r)r.checked=true;});
+    const d=[...document.querySelectorAll('[name="ent-decision"]')].find(x=>x.value===existing.decision);if(d)d.checked=true;
+    document.getElementById('ent-save-btn').textContent='💾 Mettre à jour';
+  } else {
+    _entSet('edit-id','');
+    // Pré-remplissage avec la dernière inspection de ce bloc (caractéristiques + inspecteur)
+    const last=histo[0];
+    if(last) ['inspecteur','carte','lieu','serie','fabricant','materiau','capacite','ps','pe','fabrication','requalif','robinet','gaz','prochaine-requalif'].forEach(f=>{if(last[f])_entSet(f,last[f]);});
+    else { try{const p=JSON.parse(localStorage.getItem('atelierPro_ent_inspecteur')||'{}');if(p.inspecteur)_entSet('inspecteur',p.inspecteur);if(p.carte)_entSet('carte',p.carte);}catch(e){} }
+    _entSet('date',toDS(new Date()));
+    entAutoDates();
+    document.getElementById('ent-save-btn').textContent='💾 Enregistrer';
+  }
+  entCheckNC();
+  renderEntretienHisto();
+  document.getElementById('modal-entretien').classList.add('open');
+  _entFetchRemote(mat);
+}
+function entAutoDates(requalOnly){
+  if(!requalOnly){const d=_entV('date');if(d)_entSet('prochaine-tiv',_entAddYears(d,1));}
+  const r=_entV('requalif');if(r&&(requalOnly||!_entV('prochaine-requalif')))_entSet('prochaine-requalif',_entAddYears(r,5));
+}
+function entToutConforme(){ENT_KEYS.forEach(k=>{const r=document.querySelector(`[name="ent-c-${k}"][value="C"]`);if(r)r.checked=true;});entCheckNC();}
+function _entControles(){const o={};ENT_KEYS.forEach(k=>{const r=document.querySelector(`[name="ent-c-${k}"]:checked`);o[k]=r?r.value:'';});return o;}
+function entCheckNC(){
+  const c=_entControles();const nc=ENT_KEYS.filter(k=>c[k]==='NC');
+  const d=(document.querySelector('[name="ent-decision"]:checked')||{}).value;
+  const a=document.getElementById('ent-nc-alert');
+  if(nc.length&&d==='Apte'){a.style.display='block';a.textContent='⚠ '+nc.length+' point(s) non conforme(s) : '+nc.map(k=>ENT_LABEL[k]).join(', ')+'. Vérifiez la décision « Apte ».';}
+  else a.style.display='none';
+}
+function _entRead(){
+  const o={};ENT_FIELDS.forEach(f=>o[f]=_entV(f));
+  o.controles=_entControles();
+  o.decision=(document.querySelector('[name="ent-decision"]:checked')||{}).value||'';
+  o.nbNC=ENT_KEYS.filter(k=>o.controles[k]==='NC').length;
+  return o;
+}
+
+async function saveEntretien(){
+  if(!_entMat) return;
+  const o=_entRead();const miss=[];
+  if(!o.date)miss.push('date');if(!o.inspecteur)miss.push('inspecteur');if(!o.serie)miss.push('n° de série');
+  const vides=ENT_KEYS.filter(k=>!o.controles[k]).length;if(vides)miss.push(vides+' point(s) de contrôle');
+  if(!o.decision)miss.push('décision');
+  const msg=document.getElementById('ent-msg');
+  if(miss.length){msg.textContent='À compléter : '+miss.join(', ');return;}
+  msg.textContent='';
+  const editId=_entV('edit-id');
+  const list=getEntretiens(currentCompany);
+  const now=new Date().toISOString();
+  const prev=editId?list.find(e=>e.id===editId):null;
+  const rec={...o,id:editId||_entId(),materielId:String(_entMat.id||_entMat.code),materielCode:_entMat.code,materielNom:_entMat.nom,
+    entreprise:currentCompany,createdAt:prev?.createdAt||now,updatedAt:now,auteur:(typeof SB_USER!=='undefined'&&SB_USER&&SB_USER.email)||''};
+  const idx=list.findIndex(e=>e.id===rec.id);
+  if(idx>=0) list[idx]=rec; else list.push(rec);
+  _entPersist(currentCompany);
+  try{localStorage.setItem('atelierPro_ent_inspecteur',JSON.stringify({inspecteur:o.inspecteur,carte:o.carte}));}catch(e){}
+  // Report de la prochaine TIV sur la date de révision du matériel
+  if(document.getElementById('ent-maj-revision').checked&&o['prochaine-tiv']){
+    _entMat.revision=o['prochaine-tiv'];
+    if(o.serie&&!_entMat.serie)_entMat.serie=o.serie;
+    saveToStorage();
+    if(typeof syncMaterielToSupabase==='function') syncMaterielToSupabase(_entMat);
+  }
+  _entSync(rec);
+  closeModal('modal-entretien');
+  renderMateriels(COMPANIES[currentCompany],state[currentCompany]);
+  if(typeof showToast==='function') showToast(editId?'✅ Inspection mise à jour':'✅ Inspection enregistrée','success');
+}
+
+async function _entSync(rec){
+  if(typeof SB==='undefined'||!SB||SB_MODE!=='online') return;
+  try{
+    const {error}=await secureWrite('entretiens','upsert',{id:rec.id,entreprise_id:rec.entreprise,materiel_id:rec.materielId,materiel_code:rec.materielCode,
+      date_inspection:rec.date||null,decision:rec.decision,prochaine_tiv:rec['prochaine-tiv']||null,prochaine_requalif:rec['prochaine-requalif']||null,
+      inspecteur:rec.inspecteur,nb_nc:rec.nbNC,data:rec});
+    if(error) console.warn('[entretien] Supabase non synchronisé (table "entretiens" absente ?) :',error);
+  }catch(e){console.warn('[entretien] sync',e);}
+}
+async function _entFetchRemote(mat){
+  if(typeof SB==='undefined'||!SB||SB_MODE!=='online') return;
+  try{
+    const {data,error}=await SB.from('entretiens').select('*').eq('entreprise_id',currentCompany).eq('materiel_id',String(mat.id||mat.code));
+    if(error||!data) return;
+    const list=getEntretiens(currentCompany);let changed=false;
+    data.forEach(r=>{const d=r.data||{};if(!d.id)return;const i=list.findIndex(e=>e.id===d.id);
+      if(i<0){list.push(d);changed=true;}else if((d.updatedAt||'')>(list[i].updatedAt||'')){list[i]=d;changed=true;}});
+    if(changed){_entPersist(currentCompany);if(_entMat===mat)renderEntretienHisto();}
+  }catch(e){}
+}
+
+function renderEntretienHisto(){
+  const box=document.getElementById('ent-histo');
+  if(!_entMat){box.innerHTML='';return;}
+  const h=_entForMat(_entMat);
+  if(!h.length){box.innerHTML='<div style="font-size:12px;color:var(--text3);padding:6px 0">Aucune inspection enregistrée pour ce matériel.</div>';return;}
+  box.innerHTML='<table style="width:100%;font-size:12px"><thead><tr><th>Date</th><th>Inspecteur</th><th>Décision</th><th>NC</th><th>Prochaine TIV</th><th></th></tr></thead><tbody>'+
+    h.map(e=>`<tr><td>${_entFr(e.date)}</td><td>${_entEsc(e.inspecteur)}</td><td><span class="badge badge-${_entDecCls(e.decision)}">${_entEsc(e.decision)}</span></td><td>${e.nbNC||0}</td><td>${_entFr(e['prochaine-tiv'])}</td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn btn-sm" onclick="openEntretien('${_entEsc(_entMat.id||_entMat.code)}','${_entEsc(e.id)}')">Ouvrir</button>
+      <button class="btn btn-sm" onclick="exportEntretienPDF('${_entEsc(e.id)}')">PDF</button>
+      ${getUserRole()==='admin'?`<button class="btn btn-sm btn-danger" onclick="deleteEntretien('${_entEsc(e.id)}')">🗑</button>`:''}</td></tr>`).join('')+'</tbody></table>';
+}
+async function deleteEntretien(id){
+  const ok=await customConfirm('Supprimer cette inspection ? Cette action est irréversible.');
+  if(!ok) return;
+  state[currentCompany].entretiens=getEntretiens(currentCompany).filter(e=>e.id!==id);
+  _entPersist(currentCompany);
+  renderEntretienHisto();
+  if(typeof SB!=='undefined'&&SB&&SB_MODE==='online'){const err=await deleteFromSupabase('entretiens',id);if(err)console.warn('[entretien] suppression Supabase',err);}
+}
+
+function exportEntretienPDF(id){
+  if(!_entMat) return;
+  const rec=id?getEntretiens(currentCompany).find(e=>e.id===id):_entRead();
+  if(!rec) return;
+  const coInfo=COMPANIES[currentCompany];
+  const now=new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'});
+  const E=_entEsc;
+  const field=(l,v)=>`<div class="field"><div class="field-label">${l}</div><div class="field-value">${E(v)||'—'}</div></div>`;
+  const ctl=v=>v==='C'?'<b style="color:#0f6e56">Conforme</b>':v==='NC'?'<b style="color:#a32d2d">Non conforme</b>':v==='NA'?'Sans objet':'—';
+  const rows=ENT_ITEMS.map(([g,its])=>`<tr><td colspan="2" style="background:#f0f0ee;font-weight:700;padding:6px 10px">${g}</td></tr>`+its.map(([k,l])=>`<tr style="border-bottom:1px solid #eee"><td style="padding:6px 10px">${l}</td><td style="padding:6px 10px;width:130px">${ctl(rec.controles&&rec.controles[k])}</td></tr>`).join('')).join('');
+  const dc=_entDecCls(rec.decision);const dcol=dc==='ok'?'#0f6e56':dc==='warn'?'#854f0b':'#a32d2d';const dbg=dc==='ok'?'#e1f5ee':dc==='warn'?'#faeeda':'#fcebeb';
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Inspection visuelle — ${E(_entMat.code)}</title>
+  <style>body{font-family:Arial,sans-serif;margin:0;padding:20px;color:#1a1917;font-size:12px}
+  .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px}.field{background:#f9f9f7;border-radius:6px;padding:8px 12px}
+  .field-label{font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px}.field-value{font-size:13px;font-weight:600}
+  h3{font-size:13px;margin:16px 0 6px}table{width:100%;border-collapse:collapse}
+  .sign-row{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:40px}.sign-box{border-top:1px solid #999;padding-top:8px;font-size:11px;color:#666}
+  @media print{body{padding:10px}}</style></head><body>
+  ${buildPDFHeader(state[currentCompany],coInfo,now)}
+  <h2 style="font-size:17px;font-weight:700;color:${coInfo.color};margin:0 0 14px">🛠 Fiche d'inspection visuelle — ${E(_entMat.code)} ${E(_entMat.nom)}</h2>
+  <h3>Inspection</h3><div class="grid">${field('Société',coInfo.name)}${field('Date',_entFr(rec.date))}${field('Lieu',rec.lieu)}${field('Inspecteur (TIV)',rec.inspecteur)}${field('N° carte TIV',rec.carte)}${field('N° macaron',rec.macaron)}</div>
+  <h3>Bloc</h3><div class="grid">${field('N° de série',rec.serie)}${field('Fabricant',rec.fabricant)}${field('Matériau',rec.materiau)}${field('Capacité',rec.capacite?rec.capacite+' L':'')}${field('Pression de service',rec.ps?rec.ps+' bar':'')}${field('Pression d\'épreuve',rec.pe?rec.pe+' bar':'')}${field('Fabrication',rec.fabrication?rec.fabrication.split('-').reverse().join('/'):'')}${field('Dernière requalification',_entFr(rec.requalif))}${field('Robinetterie / gaz',[rec.robinet,rec.gaz].filter(Boolean).join(' · '))}</div>
+  <h3>Points de contrôle</h3><table>${rows}</table>
+  <div style="margin-top:14px;background:${dbg};border-radius:6px;padding:12px 14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <div><div class="field-label">Décision</div><div style="font-size:15px;font-weight:700;color:${dcol}">${E(rec.decision)||'—'}</div></div>
+    <div><div class="field-label">Non-conformités</div><div style="font-size:15px;font-weight:700">${rec.nbNC||0}</div></div>
+    <div><div class="field-label">Prochaine TIV</div><div style="font-size:15px;font-weight:700">${_entFr(rec['prochaine-tiv'])}</div></div>
+    <div><div class="field-label">Prochaine requalification</div><div style="font-size:15px;font-weight:700">${_entFr(rec['prochaine-requalif'])}</div></div>
+  </div>
+  <div style="margin-top:12px;background:#f9f9f7;border-radius:6px;padding:12px 14px"><div class="field-label">Observations / actions correctives</div><div style="white-space:pre-wrap;font-size:12px">${E(rec.obs)||'—'}</div></div>
+  <div class="sign-row"><div class="sign-box">Visa inspecteur TIV : ${E(rec.inspecteur)}</div><div class="sign-box">Visa responsable</div></div>
+  <div style="margin-top:28px;padding-top:10px;border-top:1px solid #ddd;font-size:10px;color:#999">AtelierPro — Fiche générée le ${now}</div>
+  </body></html>`;
+  printHTMLDocument(html);
+}
+</script>
 </body>
 </html>
