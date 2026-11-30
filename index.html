@@ -1667,6 +1667,7 @@ textarea{resize:vertical;min-height:80px;}
         <div class="form-group"><label>Marque du robinet</label><select id="ent-rob-marque"><option value="">Choisir…</option><option>Scubapro</option><option>Aqualung</option><option>BTS</option><option>Beuchat</option><option>SOS</option></select></div>
         <div class="form-group"><label>N° de série du robinet</label><input id="ent-rob-serie"></div>
         <div class="form-group"><label>Filetage de sortie</label><label class="ent-cb"><input type="checkbox" id="ent-tampon-38"> Contrôlé au tampon 3/8 gaz</label></div>
+        <div class="form-group"><label>Kit robinet</label><label class="ent-cb"><input type="checkbox" id="ent-kit-robinet"> Kit robinet changé</label></div>
       </div>
       <datalist id="ent-fabs"><option>Roth</option><option>Faber</option><option>Luxfer</option><option>Vitkovice</option><option>Eurocylinder</option><option>Catalina</option></datalist>
       <div class="ent-sec" style="display:flex;align-items:center;justify-content:space-between;gap:10px">3 · Points de contrôle <button type="button" class="btn btn-sm" onclick="entToutConforme()">Tout conforme</button></div>
@@ -9024,7 +9025,7 @@ const ENT_KEYS=ENT_ITEMS.flatMap(g=>g[1].map(i=>i[0]));
 const ENT_LABEL=Object.fromEntries(ENT_ITEMS.flatMap(g=>g[1]));
 const ENT_DECS=[['Apte','Remis en service','ok'],['Apte après remise en état','Nettoyage, pièce changée…','warn'],['Inapte – requalification','Envoi en requalification','alert'],['Inapte – rebut','Bloc à retirer','alert']];
 const ENT_FIELDS=['date','inspecteur','carte','lieu','serie','fabricant','materiau','capacite','ps','pe','fabrication','requalif','robinet','rob-marque','rob-serie','gaz','prochaine-tiv','prochaine-requalif','macaron','obs'];
-const ENT_CHECKS=['tampon-m25','tampon-38'];
+const ENT_CHECKS=['tampon-m25','tampon-38','kit-robinet'];
 let _entMat=null;
 
 function _entEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -9232,7 +9233,7 @@ table{width:100%;border-collapse:collapse;font-size:inherit;line-height:inherit}
 .chk .on{background:#e1f5ee;color:#0f6e56}
 .chk .nc{background:#fcebeb;color:#a32d2d}
 .cb{display:inline-block;width:13px;height:13px;border:1px solid #555;border-radius:2px;text-align:center;line-height:11px;font-size:10px;font-weight:700;vertical-align:-2px}
-.tamp{display:flex;gap:18px;margin-top:5px;font-size:12px}
+.tamp{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;font-size:12px}
 .decs{display:flex;gap:6px;flex-wrap:wrap}
 .dec{border:1px solid #ccc;border-radius:4px;padding:3px 8px;font-weight:600}
 .dec.sel.ok{border-color:#0f6e56;background:#e1f5ee;color:#0f6e56}
@@ -9258,7 +9259,7 @@ table{width:100%;border-collapse:collapse;font-size:inherit;line-height:inherit}
 <tr>${f('Pression de service',rec.ps?rec.ps+' bar':'')}${f('Pression d\'épreuve',rec.pe?rec.pe+' bar':'')}${f('Date de fabrication',rec.fabrication?rec.fabrication.split('-').reverse().join('/'):'')}${f('Dernière requalification',_entFr(rec.requalif))}</tr>
 <tr>${f('Gaz',rec.gaz)}${f('Type de robinetterie',rec.robinet)}${f('Marque du robinet',rec['rob-marque'])}${f('N° série robinet',rec['rob-serie'])}</tr>
 </table>
-<div class="tamp"><span>${cb(rec['tampon-m25'])} Filetage col M25×2 contrôlé au tampon</span><span>${cb(rec['tampon-38'])} Sortie robinet contrôlée au tampon 3/8 gaz</span></div>
+<div class="tamp"><span>${cb(rec['tampon-m25'])} Filetage col M25×2 contrôlé au tampon</span><span>${cb(rec['tampon-38'])} Sortie robinet contrôlée au tampon 3/8 gaz</span><span>${cb(rec['kit-robinet'])} Kit robinet changé</span></div>
 
 <h2>Points de contrôle</h2>
 <div class="cols">
@@ -9359,8 +9360,8 @@ function exportEntretiensXLSX(){
   if(typeof XLSX==='undefined'){alert('Export indisponible (bibliothèque XLSX non chargée).');return;}
   const rows=_entFilteredList();
   const ctl=v=>v==='C'?'C':v==='NC'?'NC':v==='NA'?'S.O.':'';
-  const head=['Date','Société','Code','Désignation','N° série','Fabricant','Matériau','Capacité (L)','PS (bar)','PE (bar)','Fabrication','Dernière requalif.','Gaz','M25×2 tampon','Robinetterie','Marque robinet','N° série robinet','3/8 gaz tampon','Inspecteur','N° carte TIV','Lieu',...ENT_KEYS.map(k=>ENT_LABEL[k]),'Nb NC','Décision','Prochaine TIV','Échéance','Prochaine requalif.','Macaron','Observations'];
-  const data=rows.map(e=>[_entFr(e.date),COMPANIES[currentCompany].name,e.materielCode,e.materielNom,e.serie,e.fabricant,e.materiau,e.capacite,e.ps,e.pe,e.fabrication,_entFr(e.requalif),e.gaz,e['tampon-m25']?'Oui':'Non',e.robinet,e['rob-marque'],e['rob-serie'],e['tampon-38']?'Oui':'Non',e.inspecteur,e.carte,e.lieu,
+  const head=['Date','Société','Code','Désignation','N° série','Fabricant','Matériau','Capacité (L)','PS (bar)','PE (bar)','Fabrication','Dernière requalif.','Gaz','M25×2 tampon','Robinetterie','Marque robinet','N° série robinet','3/8 gaz tampon','Kit robinet changé','Inspecteur','N° carte TIV','Lieu',...ENT_KEYS.map(k=>ENT_LABEL[k]),'Nb NC','Décision','Prochaine TIV','Échéance','Prochaine requalif.','Macaron','Observations'];
+  const data=rows.map(e=>[_entFr(e.date),COMPANIES[currentCompany].name,e.materielCode,e.materielNom,e.serie,e.fabricant,e.materiau,e.capacite,e.ps,e.pe,e.fabrication,_entFr(e.requalif),e.gaz,e['tampon-m25']?'Oui':'Non',e.robinet,e['rob-marque'],e['rob-serie'],e['tampon-38']?'Oui':'Non',e['kit-robinet']?'Oui':'Non',e.inspecteur,e.carte,e.lieu,
     ...ENT_KEYS.map(k=>ctl(e.controles&&e.controles[k])),e.nbNC||0,e.decision,_entFr(e['prochaine-tiv']),_ENT_ECH_LBL[_entEch(e)]||'',_entFr(e['prochaine-requalif']),e.macaron,e.obs]);
   const ws=XLSX.utils.aoa_to_sheet([head,...data]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Inspections TIV');
