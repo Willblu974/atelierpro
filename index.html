@@ -463,7 +463,8 @@ textarea{resize:vertical;min-height:80px;}
         <input type="text" id="mat-search" placeholder="Rechercher code ou nom..." style="max-width:260px" oninput="applyMatFilters()">
         <select style="max-width:200px" id="mat-famille-filter" onchange="applyMatFilters()"></select>
         <select style="max-width:180px" id="mat-statut-filter" onchange="applyMatFilters()"></select>
-        <button class="btn btn-sm btn-edit" onclick="openPretModal()" style="margin-left:auto">🔄 Prêt matériel</button>
+        <button class="btn btn-sm btn-edit" onclick="openEntretiensList()" style="margin-left:auto" title="Liste des inspections visuelles des blocs">🤿 Inspections TIV</button>
+        <button class="btn btn-sm btn-edit" onclick="openPretModal()">🔄 Prêt matériel</button>
         <button class="btn btn-sm" onclick="openPretsListModal()">📄 Fiches de prêt (PDF)</button>
         <button class="btn btn-sm btn-edit" onclick="openImportMaterielsModal()">📥 Importer un fichier</button>
         <button class="btn btn-sm" onclick="openExportMatModal()" style="margin-left:4px">📤 Exporter XLSX</button>
@@ -1680,6 +1681,28 @@ textarea{resize:vertical;min-height:80px;}
       <button class="btn" onclick="closeModal('modal-entretien')">Annuler</button>
       <button class="btn btn-edit" onclick="exportEntretienPDF()">📄 Exporter PDF</button>
       <button class="btn btn-primary" id="ent-save-btn" onclick="saveEntretien()">💾 Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL LISTE DES INSPECTIONS TIV -->
+<div class="modal-bg" id="modal-entretiens-list">
+  <div class="modal" style="width:1040px;max-width:97vw;display:flex;flex-direction:column;max-height:94vh">
+    <div class="modal-header">
+      <div><strong>🤿 Inspections visuelles des blocs (TIV)</strong><div id="entl-sub" style="font-size:12px;color:var(--text3);margin-top:2px"></div></div>
+      <button class="btn btn-sm" onclick="closeModal('modal-entretiens-list')">&#10005;</button>
+    </div>
+    <div style="padding:16px 20px;overflow-y:auto;flex:1">
+      <div class="stat-row" id="entl-stats" style="margin-bottom:14px"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center">
+        <input type="text" id="entl-q" placeholder="Rechercher code, n° série, inspecteur…" style="max-width:260px" oninput="renderEntretiensList()">
+        <select id="entl-dec" style="max-width:220px" onchange="renderEntretiensList()"><option value="">Toutes décisions</option><option>Apte</option><option>Apte après remise en état</option><option>Inapte – requalification</option><option>Inapte – rebut</option></select>
+        <select id="entl-ech" style="max-width:190px" onchange="renderEntretiensList()"><option value="">Toutes échéances</option><option value="alert">TIV échue</option><option value="warn">TIV sous 30 jours</option><option value="ok">TIV à jour</option></select>
+        <label style="display:flex;gap:6px;align-items:center;font-size:12px;cursor:pointer;margin:0"><input type="checkbox" id="entl-last" checked onchange="renderEntretiensList()" style="width:15px;height:15px"> Dernière inspection par bloc</label>
+        <button class="btn btn-sm" onclick="exportEntretiensXLSX()" style="margin-left:auto">📤 Exporter XLSX</button>
+      </div>
+      <div class="card"><div class="card-body table-sticky"><table style="font-size:12px"><thead><tr><th>Date</th><th>Code</th><th>Bloc</th><th>N° série</th><th>Inspecteur</th><th>Décision</th><th>NC</th><th>Prochaine TIV</th><th>Proch. requalif.</th><th></th></tr></thead><tbody id="entl-tbody"></tbody></table></div></div>
+      <div id="entl-never" style="margin-top:14px"></div>
     </div>
   </div>
 </div>
@@ -9186,6 +9209,94 @@ function exportEntretienPDF(id){
   <div style="margin-top:28px;padding-top:10px;border-top:1px solid #ddd;font-size:10px;color:#999">AtelierPro — Fiche générée le ${now}</div>
   </body></html>`;
   printHTMLDocument(html);
+}
+
+/* ── LISTE DES INSPECTIONS TIV ─────────────────────────────── */
+function _entEch(e){
+  const d=e['prochaine-tiv'];if(!d) return '';
+  const t=new Date();t.setHours(0,0,0,0);
+  const diff=Math.round((new Date(d+'T00:00:00')-t)/86400000);
+  return diff<0?'alert':diff<=30?'warn':'ok';
+}
+const _ENT_ECH_LBL={alert:'Échue',warn:'Sous 30 j',ok:'À jour'};
+function _entMatOf(e){
+  const mats=(state[currentCompany].materiels||[]);
+  return mats.find(m=>String(m.id||m.code)===String(e.materielId))||mats.find(m=>m.code===e.materielCode)||null;
+}
+function _entLatestByBloc(list){
+  const by={};
+  list.forEach(e=>{const k=String(e.materielId||e.materielCode);if(!by[k]||(e.date||'')>(by[k].date||'')||((e.date||'')===(by[k].date||'')&&(e.updatedAt||'')>(by[k].updatedAt||'')))by[k]=e;});
+  return Object.values(by);
+}
+async function openEntretiensList(){
+  ensureMatState(COMPANIES[currentCompany]);
+  document.getElementById('entl-sub').textContent=COMPANIES[currentCompany].name;
+  renderEntretiensList();
+  document.getElementById('modal-entretiens-list').classList.add('open');
+  // Récupère les inspections enregistrées en ligne (autres appareils / utilisateurs)
+  if(typeof SB==='undefined'||!SB||SB_MODE!=='online') return;
+  try{
+    const co=currentCompany;
+    const {data,error}=await SB.from('entretiens').select('data').eq('entreprise_id',co);
+    if(error||!data) return;
+    const list=getEntretiens(co);let changed=false;
+    data.forEach(r=>{const d=r.data||{};if(!d.id)return;const i=list.findIndex(e=>e.id===d.id);
+      if(i<0){list.push(d);changed=true;}else if((d.updatedAt||'')>(list[i].updatedAt||'')){list[i]=d;changed=true;}});
+    if(changed){_entPersist(co);if(co===currentCompany)renderEntretiensList();}
+  }catch(e){}
+}
+function _entFilteredList(){
+  const all=getEntretiens(currentCompany).slice();
+  const base=document.getElementById('entl-last').checked?_entLatestByBloc(all):all;
+  const q=(document.getElementById('entl-q').value||'').toLowerCase().trim();
+  const dec=document.getElementById('entl-dec').value;
+  const ech=document.getElementById('entl-ech').value;
+  return base.filter(e=>(!dec||e.decision===dec)&&(!ech||_entEch(e)===ech)&&
+    (!q||[e.materielCode,e.materielNom,e.serie,e.inspecteur,e.macaron,e.obs].join(' ').toLowerCase().includes(q)))
+    .sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+}
+function renderEntretiensList(){
+  const E=_entEsc;
+  const all=getEntretiens(currentCompany);
+  const latest=_entLatestByBloc(all);
+  const blocs=(state[currentCompany].materiels||[]).filter(m=>isBlocPlongee(m,state[currentCompany]));
+  const inspected=new Set(latest.map(e=>String(e.materielId)));
+  const never=blocs.filter(m=>!inspected.has(String(m.id||m.code))&&!latest.some(e=>e.materielCode===m.code));
+  const stat=(v,l,c)=>`<div class="stat-mini"><div class="stat-mini-val" style="color:var(--${c})">${v}</div><div class="stat-mini-lbl">${l}</div></div>`;
+  document.getElementById('entl-stats').innerHTML=
+    stat(all.length,'Inspections','teal')+
+    stat(latest.filter(e=>_entDecCls(e.decision)!=='alert').length,'Blocs aptes','teal')+
+    stat(latest.filter(e=>_entDecCls(e.decision)==='alert').length,'Blocs inaptes','red')+
+    stat(latest.filter(e=>_entEch(e)==='warn').length,'TIV sous 30 jours','amber')+
+    stat(latest.filter(e=>_entEch(e)==='alert').length,'TIV échues','red')+
+    stat(never.length,'Jamais inspectés','amber');
+  const rows=_entFilteredList();
+  document.getElementById('entl-tbody').innerHTML=rows.length?rows.map(e=>{
+    const ech=_entEch(e);const mat=_entMatOf(e);
+    return `<tr><td style="white-space:nowrap">${_entFr(e.date)}</td><td><strong>${E(e.materielCode)}</strong></td><td>${E(mat?mat.nom:e.materielNom)}${e.capacite?` <span style="color:var(--text3)">· ${E(e.capacite)} L</span>`:''}</td>
+      <td>${E(e.serie)}</td><td>${E(e.inspecteur)}</td><td><span class="badge badge-${_entDecCls(e.decision)}">${E(e.decision)}</span></td><td>${e.nbNC||0}</td>
+      <td style="white-space:nowrap">${_entFr(e['prochaine-tiv'])} ${ech?`<span class="badge badge-${ech}">${_ENT_ECH_LBL[ech]}</span>`:''}</td><td style="white-space:nowrap">${_entFr(e['prochaine-requalif'])}</td>
+      <td style="white-space:nowrap;text-align:right">${mat?`<button class="btn btn-sm" onclick="closeModal('modal-entretiens-list');openEntretien('${E(mat.id||mat.code)}','${E(e.id)}')">Ouvrir</button>`:''}
+        <button class="btn btn-sm" onclick="entListPDF('${E(e.id)}')">PDF</button></td></tr>`;}).join('')
+    :`<tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text3)">${all.length?'Aucune inspection ne correspond aux filtres.':'Aucune inspection enregistrée. Utilisez le bouton « 🛠 Entretien » sur un bloc.'}</td></tr>`;
+  document.getElementById('entl-never').innerHTML=never.length
+    ?`<div style="font-size:12px;font-weight:600;margin-bottom:6px;color:var(--amber)">⚠ Blocs jamais inspectés (${never.length})</div><div style="display:flex;flex-wrap:wrap;gap:6px">${never.map(m=>`<button class="btn btn-sm" onclick="closeModal('modal-entretiens-list');openEntretien('${E(m.id||m.code)}')" title="Faire l'inspection">${E(m.code)} — ${E(m.nom)}</button>`).join('')}</div>`:'';
+}
+function entListPDF(id){
+  const e=getEntretiens(currentCompany).find(x=>x.id===id);if(!e) return;
+  _entMat=_entMatOf(e)||{id:e.materielId,code:e.materielCode||'',nom:e.materielNom||''};
+  exportEntretienPDF(id);
+}
+function exportEntretiensXLSX(){
+  if(typeof XLSX==='undefined'){alert('Export indisponible (bibliothèque XLSX non chargée).');return;}
+  const rows=_entFilteredList();
+  const ctl=v=>v==='C'?'C':v==='NC'?'NC':v==='NA'?'S.O.':'';
+  const head=['Date','Société','Code','Désignation','N° série','Fabricant','Matériau','Capacité (L)','PS (bar)','PE (bar)','Fabrication','Dernière requalif.','Robinetterie','Gaz','Inspecteur','N° carte TIV','Lieu',...ENT_KEYS.map(k=>ENT_LABEL[k]),'Nb NC','Décision','Prochaine TIV','Échéance','Prochaine requalif.','Macaron','Observations'];
+  const data=rows.map(e=>[_entFr(e.date),COMPANIES[currentCompany].name,e.materielCode,e.materielNom,e.serie,e.fabricant,e.materiau,e.capacite,e.ps,e.pe,e.fabrication,_entFr(e.requalif),e.robinet,e.gaz,e.inspecteur,e.carte,e.lieu,
+    ...ENT_KEYS.map(k=>ctl(e.controles&&e.controles[k])),e.nbNC||0,e.decision,_entFr(e['prochaine-tiv']),_ENT_ECH_LBL[_entEch(e)]||'',_entFr(e['prochaine-requalif']),e.macaron,e.obs]);
+  const ws=XLSX.utils.aoa_to_sheet([head,...data]);
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Inspections TIV');
+  XLSX.writeFile(wb,'Inspections_TIV_'+COMPANIES[currentCompany].name.replace(/[^\w-]+/g,'_')+'_'+toDS(new Date())+'.xlsx');
 }
 </script>
 </body>
