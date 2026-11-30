@@ -222,6 +222,8 @@ textarea{resize:vertical;min-height:80px;}
 /* ── Entretien / inspection visuelle ── */
 .ent-sec{font-size:13px;font-weight:600;color:var(--company-color);margin:18px 0 8px;padding-bottom:6px;border-bottom:2px solid var(--border)}
 .ent-grid{padding:0;gap:12px 16px}
+.ent-cb{display:flex!important;gap:8px;align-items:center;font-weight:400!important;cursor:pointer;border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;min-height:38px;margin:0}
+.ent-cb input{width:16px;height:16px;flex:none}
 .ent-chk{width:100%;border-collapse:collapse;font-size:13px}
 .ent-chk th{text-align:left;font-size:12px;color:var(--text2);padding:10px 0 4px;background:none}
 .ent-chk td{padding:6px 0;border-bottom:1px solid var(--border);vertical-align:middle}
@@ -1651,13 +1653,20 @@ textarea{resize:vertical;min-height:80px;}
         <div class="form-group"><label>N° de série *</label><input id="ent-serie"></div>
         <div class="form-group"><label>Fabricant</label><input id="ent-fabricant" list="ent-fabs"></div>
         <div class="form-group"><label>Matériau</label><select id="ent-materiau"><option>Acier</option><option>Aluminium</option><option>Composite</option></select></div>
-        <div class="form-group"><label>Capacité (L)</label><input id="ent-capacite" type="number" step="0.1" min="0"></div>
+        <div class="form-group"><label>Capacité (L)</label><select id="ent-capacite"><option value="">Choisir…</option><option value="3">3 L</option><option value="7">7 L</option><option value="10">10 L</option><option value="12">12 L</option><option value="15">15 L</option><option value="18">18 L</option><option value="20">20 L</option><option value="33">33 L</option><option value="50">50 L</option><option value="80">80 L</option></select></div>
         <div class="form-group"><label>Pression de service (bar)</label><input id="ent-ps" type="number" min="0"></div>
         <div class="form-group"><label>Pression d'épreuve (bar)</label><input id="ent-pe" type="number" min="0"></div>
         <div class="form-group"><label>Date de fabrication</label><input id="ent-fabrication" type="month"></div>
         <div class="form-group"><label>Dernière requalification</label><input id="ent-requalif" type="date" onchange="entAutoDates(true)"></div>
-        <div class="form-group"><label>Robinetterie</label><select id="ent-robinet"><option>DIN</option><option>Étrier</option><option>DIN / étrier (convertible)</option><option>Double sortie</option></select></div>
         <div class="form-group"><label>Gaz</label><select id="ent-gaz"><option>Air</option><option>Nitrox</option><option>Oxygène</option><option>Trimix</option></select></div>
+        <div class="form-group"><label>Filetage du col</label><label class="ent-cb"><input type="checkbox" id="ent-tampon-m25"> Filetage M25×2 contrôlé au tampon</label></div>
+      </div>
+      <div class="ent-sec">Robinetterie</div>
+      <div class="form-grid ent-grid">
+        <div class="form-group"><label>Type de robinetterie</label><select id="ent-robinet"><option>Simple sortie</option><option>Double sortie</option></select></div>
+        <div class="form-group"><label>Marque du robinet</label><select id="ent-rob-marque"><option value="">Choisir…</option><option>Scubapro</option><option>Aqualung</option><option>BTS</option><option>Beuchat</option><option>SOS</option></select></div>
+        <div class="form-group"><label>N° de série du robinet</label><input id="ent-rob-serie"></div>
+        <div class="form-group"><label>Filetage de sortie</label><label class="ent-cb"><input type="checkbox" id="ent-tampon-38"> Contrôlé au tampon 3/8 gaz</label></div>
       </div>
       <datalist id="ent-fabs"><option>Roth</option><option>Faber</option><option>Luxfer</option><option>Vitkovice</option><option>Eurocylinder</option><option>Catalina</option></datalist>
       <div class="ent-sec" style="display:flex;align-items:center;justify-content:space-between;gap:10px">3 · Points de contrôle <button type="button" class="btn btn-sm" onclick="entToutConforme()">Tout conforme</button></div>
@@ -9014,7 +9023,8 @@ const ENT_ITEMS=[
 const ENT_KEYS=ENT_ITEMS.flatMap(g=>g[1].map(i=>i[0]));
 const ENT_LABEL=Object.fromEntries(ENT_ITEMS.flatMap(g=>g[1]));
 const ENT_DECS=[['Apte','Remis en service','ok'],['Apte après remise en état','Nettoyage, pièce changée…','warn'],['Inapte – requalification','Envoi en requalification','alert'],['Inapte – rebut','Bloc à retirer','alert']];
-const ENT_FIELDS=['date','inspecteur','carte','lieu','serie','fabricant','materiau','capacite','ps','pe','fabrication','requalif','robinet','gaz','prochaine-tiv','prochaine-requalif','macaron','obs'];
+const ENT_FIELDS=['date','inspecteur','carte','lieu','serie','fabricant','materiau','capacite','ps','pe','fabrication','requalif','robinet','rob-marque','rob-serie','gaz','prochaine-tiv','prochaine-requalif','macaron','obs'];
+const ENT_CHECKS=['tampon-m25','tampon-38'];
 let _entMat=null;
 
 function _entEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -9042,7 +9052,9 @@ function _entBuildStatic(){
   chk.dataset.built='1';
 }
 function _entV(id){const el=document.getElementById('ent-'+id);return el?el.value.trim():'';}
-function _entSet(id,v){const el=document.getElementById('ent-'+id);if(el)el.value=v??'';}
+function _entSet(id,v){const el=document.getElementById('ent-'+id);if(!el)return;v=v??'';
+  if(el.tagName==='SELECT'&&v!==''&&![...el.options].some(o=>o.value===String(v))){const o=document.createElement('option');o.value=v;o.textContent=v+' (ancienne valeur)';o.dataset.tmp='1';el.appendChild(o);}
+  el.value=v;}
 
 function openEntretien(matId, entId){
   ensureMatState(COMPANIES[currentCompany]);
@@ -9054,15 +9066,18 @@ function openEntretien(matId, entId){
   document.getElementById('ent-sub').textContent=mat.code+' — '+mat.nom+' · '+co.name;
   ENT_FIELDS.forEach(f=>_entSet(f,''));
   document.querySelectorAll('#modal-entretien input[type=radio]').forEach(r=>r.checked=false);
+  document.querySelectorAll('#modal-entretien option[data-tmp]').forEach(o=>o.remove());
+  ENT_CHECKS.forEach(c=>{document.getElementById('ent-'+c).checked=false;});
   document.getElementById('ent-msg').textContent='';
   document.getElementById('ent-maj-revision').checked=true;
   _entSet('societe',co.name); _entSet('code',mat.code); _entSet('serie',mat.serie||'');
-  _entSet('materiau','Acier'); _entSet('robinet','DIN'); _entSet('gaz','Air');
+  _entSet('materiau','Acier'); _entSet('robinet','Simple sortie'); _entSet('gaz','Air');
   const histo=_entForMat(mat);
   const existing=entId?histo.find(e=>e.id===entId):null;
   if(existing){
     _entSet('edit-id',existing.id);
     ENT_FIELDS.forEach(f=>_entSet(f,existing[f]));
+    ENT_CHECKS.forEach(c=>{document.getElementById('ent-'+c).checked=!!existing[c];});
     ENT_KEYS.forEach(k=>{const v=existing.controles&&existing.controles[k];const r=v&&document.querySelector(`[name="ent-c-${k}"][value="${v}"]`);if(r)r.checked=true;});
     const d=[...document.querySelectorAll('[name="ent-decision"]')].find(x=>x.value===existing.decision);if(d)d.checked=true;
     document.getElementById('ent-save-btn').textContent='💾 Mettre à jour';
@@ -9070,7 +9085,7 @@ function openEntretien(matId, entId){
     _entSet('edit-id','');
     // Pré-remplissage avec la dernière inspection de ce bloc (caractéristiques + inspecteur)
     const last=histo[0];
-    if(last) ['inspecteur','carte','lieu','serie','fabricant','materiau','capacite','ps','pe','fabrication','requalif','robinet','gaz','prochaine-requalif'].forEach(f=>{if(last[f])_entSet(f,last[f]);});
+    if(last) ['inspecteur','carte','lieu','serie','fabricant','materiau','capacite','ps','pe','fabrication','requalif','robinet','rob-marque','rob-serie','gaz','prochaine-requalif'].forEach(f=>{if(last[f])_entSet(f,last[f]);});
     else { try{const p=JSON.parse(localStorage.getItem('atelierPro_ent_inspecteur')||'{}');if(p.inspecteur)_entSet('inspecteur',p.inspecteur);if(p.carte)_entSet('carte',p.carte);}catch(e){} }
     _entSet('date',toDS(new Date()));
     entAutoDates();
@@ -9096,6 +9111,7 @@ function entCheckNC(){
 }
 function _entRead(){
   const o={};ENT_FIELDS.forEach(f=>o[f]=_entV(f));
+  ENT_CHECKS.forEach(c=>o[c]=document.getElementById('ent-'+c).checked);
   o.controles=_entControles();
   o.decision=(document.querySelector('[name="ent-decision"]:checked')||{}).value||'';
   o.nbNC=ENT_KEYS.filter(k=>o.controles[k]==='NC').length;
@@ -9179,35 +9195,87 @@ function exportEntretienPDF(id){
   if(!_entMat) return;
   const rec=id?getEntretiens(currentCompany).find(e=>e.id===id):_entRead();
   if(!rec) return;
-  const coInfo=COMPANIES[currentCompany];
+  const co=state[currentCompany], coInfo=COMPANIES[currentCompany];
   const now=new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'});
-  const E=_entEsc;
-  const field=(l,v)=>`<div class="field"><div class="field-label">${l}</div><div class="field-value">${E(v)||'—'}</div></div>`;
-  const ctl=v=>v==='C'?'<b style="color:#0f6e56">Conforme</b>':v==='NC'?'<b style="color:#a32d2d">Non conforme</b>':v==='NA'?'Sans objet':'—';
-  const rows=ENT_ITEMS.map(([g,its])=>`<tr><td colspan="2" style="background:#f0f0ee;font-weight:700;padding:6px 10px">${g}</td></tr>`+its.map(([k,l])=>`<tr style="border-bottom:1px solid #eee"><td style="padding:6px 10px">${l}</td><td style="padding:6px 10px;width:130px">${ctl(rec.controles&&rec.controles[k])}</td></tr>`).join('')).join('');
-  const dc=_entDecCls(rec.decision);const dcol=dc==='ok'?'#0f6e56':dc==='warn'?'#854f0b':'#a32d2d';const dbg=dc==='ok'?'#e1f5ee':dc==='warn'?'#faeeda':'#fcebeb';
+  const E=_entEsc, col=coInfo.color||'#0f6e56';
+  const logo=coInfo.logo||co.logo||'';
+  const f=(l,v)=>`<td><span class="l">${l}</span><span class="v">${E(v)||'—'}</span></td>`;
+  const cb=v=>`<span class="cb">${v?'✔':''}</span>`;
+  const mark=(v,t)=>`<td class="c ${v===t?(t==='NC'?'on nc':'on'):''}">${v===t?'✔':''}</td>`;
+  const group=([g,its])=>`<tr class="g"><td>${g}</td><td class="c">C</td><td class="c">NC</td><td class="c">S.O.</td></tr>`+
+    its.map(([k,l])=>{const v=rec.controles&&rec.controles[k];return `<tr><td>${l}</td>${mark(v,'C')}${mark(v,'NC')}${mark(v,'NA')}</tr>`;}).join('');
+  const dc=_entDecCls(rec.decision);
+  const decBox=ENT_DECS.map(([v])=>`<span class="dec ${rec.decision===v?'sel '+dc:''}">${cb(rec.decision===v)} ${v}</span>`).join('');
   const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Inspection visuelle — ${E(_entMat.code)}</title>
-  <style>body{font-family:Arial,sans-serif;margin:0;padding:20px;color:#1a1917;font-size:12px}
-  .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px}.field{background:#f9f9f7;border-radius:6px;padding:8px 12px}
-  .field-label{font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px}.field-value{font-size:13px;font-weight:600}
-  h3{font-size:13px;margin:16px 0 6px}table{width:100%;border-collapse:collapse}
-  .sign-row{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:40px}.sign-box{border-top:1px solid #999;padding-top:8px;font-size:11px;color:#666}
-  @media print{body{padding:10px}}</style></head><body>
-  ${buildPDFHeader(state[currentCompany],coInfo,now)}
-  <h2 style="font-size:17px;font-weight:700;color:${coInfo.color};margin:0 0 14px">🛠 Fiche d'inspection visuelle — ${E(_entMat.code)} ${E(_entMat.nom)}</h2>
-  <h3>Inspection</h3><div class="grid">${field('Société',coInfo.name)}${field('Date',_entFr(rec.date))}${field('Lieu',rec.lieu)}${field('Inspecteur (TIV)',rec.inspecteur)}${field('N° carte TIV',rec.carte)}${field('N° macaron',rec.macaron)}</div>
-  <h3>Bloc</h3><div class="grid">${field('N° de série',rec.serie)}${field('Fabricant',rec.fabricant)}${field('Matériau',rec.materiau)}${field('Capacité',rec.capacite?rec.capacite+' L':'')}${field('Pression de service',rec.ps?rec.ps+' bar':'')}${field('Pression d\'épreuve',rec.pe?rec.pe+' bar':'')}${field('Fabrication',rec.fabrication?rec.fabrication.split('-').reverse().join('/'):'')}${field('Dernière requalification',_entFr(rec.requalif))}${field('Robinetterie / gaz',[rec.robinet,rec.gaz].filter(Boolean).join(' · '))}</div>
-  <h3>Points de contrôle</h3><table>${rows}</table>
-  <div style="margin-top:14px;background:${dbg};border-radius:6px;padding:12px 14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
-    <div><div class="field-label">Décision</div><div style="font-size:15px;font-weight:700;color:${dcol}">${E(rec.decision)||'—'}</div></div>
-    <div><div class="field-label">Non-conformités</div><div style="font-size:15px;font-weight:700">${rec.nbNC||0}</div></div>
-    <div><div class="field-label">Prochaine TIV</div><div style="font-size:15px;font-weight:700">${_entFr(rec['prochaine-tiv'])}</div></div>
-    <div><div class="field-label">Prochaine requalification</div><div style="font-size:15px;font-weight:700">${_entFr(rec['prochaine-requalif'])}</div></div>
-  </div>
-  <div style="margin-top:12px;background:#f9f9f7;border-radius:6px;padding:12px 14px"><div class="field-label">Observations / actions correctives</div><div style="white-space:pre-wrap;font-size:12px">${E(rec.obs)||'—'}</div></div>
-  <div class="sign-row"><div class="sign-box">Visa inspecteur TIV : ${E(rec.inspecteur)}</div><div class="sign-box">Visa responsable</div></div>
-  <div style="margin-top:28px;padding-top:10px;border-top:1px solid #ddd;font-size:10px;color:#999">AtelierPro — Fiche générée le ${now}</div>
-  </body></html>`;
+<style>
+@page{size:A4;margin:10mm}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:Arial,Helvetica,sans-serif;color:#1a1917;font-size:12px;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:190mm;margin:0 auto}
+.hd{display:flex;align-items:center;gap:10px;border-bottom:2.5px solid ${col};padding-bottom:6px;margin-bottom:8px}
+.hd img,.hd .ic{height:38px;width:38px;object-fit:contain;border-radius:6px}
+.hd .ic{background:${col};color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px}
+.hd .n{font-size:17px;font-weight:700;color:${col}}
+.hd .a{font-size:10px;color:#666}
+.hd .r{margin-left:auto;text-align:right;font-size:9px;color:#888}
+h1{font-size:16px;margin:0 0 6px;color:${col}}
+h2{font-size:12px;margin:9px 0 4px;padding:3px 7px;background:${col};color:#fff;border-radius:3px}
+table{width:100%;border-collapse:collapse;font-size:inherit;line-height:inherit}
+.inf td{border:1px solid #d9d9d4;padding:4px 7px;vertical-align:top;width:25%}
+.inf .l{display:block;font-size:9.5px;color:#777;text-transform:uppercase;letter-spacing:.3px}
+.inf .v{font-size:12px;font-weight:600}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk td{border:1px solid #d9d9d4;padding:4px 7px}
+.chk .c{width:30px;text-align:center;font-weight:700}
+.chk .g td{background:#f0f0ec;font-weight:700;font-size:11px}
+.chk .on{background:#e1f5ee;color:#0f6e56}
+.chk .nc{background:#fcebeb;color:#a32d2d}
+.cb{display:inline-block;width:13px;height:13px;border:1px solid #555;border-radius:2px;text-align:center;line-height:11px;font-size:10px;font-weight:700;vertical-align:-2px}
+.tamp{display:flex;gap:18px;margin-top:5px;font-size:12px}
+.decs{display:flex;gap:6px;flex-wrap:wrap}
+.dec{border:1px solid #ccc;border-radius:4px;padding:3px 8px;font-weight:600}
+.dec.sel.ok{border-color:#0f6e56;background:#e1f5ee;color:#0f6e56}
+.dec.sel.warn{border-color:#854f0b;background:#faeeda;color:#854f0b}
+.dec.sel.alert{border-color:#a32d2d;background:#fcebeb;color:#a32d2d}
+.obs{border:1px solid #d9d9d4;border-radius:4px;padding:6px 8px;min-height:60px;white-space:pre-wrap}
+.obs.long{font-size:10px;line-height:1.25}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+.sign div{border:1px solid #d9d9d4;border-radius:4px;height:64px;padding:5px 8px;font-size:11px;color:#555}
+.ft{margin-top:6px;font-size:8.5px;color:#999;display:flex;justify-content:space-between}
+</style></head><body><div class="page">
+<div class="hd">${logo?`<img src="${logo}" alt="">`:`<div class="ic">${E(coInfo.icon||'')}</div>`}
+  <div><div class="n">${E(coInfo.name)}</div><div class="a">${E((co.adresse||coInfo.adresse||'').replace(/\n/g,' · '))}${coInfo.tel?' · Tél : '+E(coInfo.tel):''}</div></div>
+  <div class="r"><b style="color:#333">AtelierPro</b><br>Édité le ${now}</div></div>
+<h1>Fiche d'inspection visuelle de bloc (TIV) — ${E(_entMat.code)} ${E(_entMat.nom)}</h1>
+
+<h2>Inspection</h2>
+<table class="inf"><tr>${f('Date',_entFr(rec.date))}${f('Inspecteur TIV',rec.inspecteur)}${f('N° carte TIV',rec.carte)}${f('Lieu',rec.lieu)}</tr></table>
+
+<h2>Bloc</h2>
+<table class="inf">
+<tr>${f('N° de série',rec.serie)}${f('Fabricant',rec.fabricant)}${f('Matériau',rec.materiau)}${f('Capacité',rec.capacite?rec.capacite+' L':'')}</tr>
+<tr>${f('Pression de service',rec.ps?rec.ps+' bar':'')}${f('Pression d\'épreuve',rec.pe?rec.pe+' bar':'')}${f('Date de fabrication',rec.fabrication?rec.fabrication.split('-').reverse().join('/'):'')}${f('Dernière requalification',_entFr(rec.requalif))}</tr>
+<tr>${f('Gaz',rec.gaz)}${f('Type de robinetterie',rec.robinet)}${f('Marque du robinet',rec['rob-marque'])}${f('N° série robinet',rec['rob-serie'])}</tr>
+</table>
+<div class="tamp"><span>${cb(rec['tampon-m25'])} Filetage col M25×2 contrôlé au tampon</span><span>${cb(rec['tampon-38'])} Sortie robinet contrôlée au tampon 3/8 gaz</span></div>
+
+<h2>Points de contrôle</h2>
+<div class="cols">
+  <table class="chk">${group(ENT_ITEMS[0])}${group(ENT_ITEMS[1])}</table>
+  <table class="chk">${group(ENT_ITEMS[2])}${group(ENT_ITEMS[3])}</table>
+</div>
+
+<h2>Décision</h2>
+<div class="decs">${decBox}</div>
+<table class="inf" style="margin-top:5px"><tr>${f('Non-conformités',String(rec.nbNC||0))}${f('Prochaine TIV',_entFr(rec['prochaine-tiv']))}${f('Prochaine requalification',_entFr(rec['prochaine-requalif']))}${f('N° macaron',rec.macaron)}</tr></table>
+
+<h2>Observations / actions correctives</h2>
+<div class="obs${(rec.obs||'').length>450?' long':''}">${E(rec.obs)}</div>
+
+<div class="sign"><div>Visa inspecteur TIV : <b>${E(rec.inspecteur)}</b></div><div>Visa responsable</div></div>
+<div class="ft"><span>${E(coInfo.name)} — ${E(_entMat.code)}</span><span>AtelierPro — fiche générée le ${now}</span></div>
+</div></body></html>`;
   printHTMLDocument(html);
 }
 
@@ -9252,7 +9320,7 @@ function _entFilteredList(){
   const dec=document.getElementById('entl-dec').value;
   const ech=document.getElementById('entl-ech').value;
   return base.filter(e=>(!dec||e.decision===dec)&&(!ech||_entEch(e)===ech)&&
-    (!q||[e.materielCode,e.materielNom,e.serie,e.inspecteur,e.macaron,e.obs].join(' ').toLowerCase().includes(q)))
+    (!q||[e.materielCode,e.materielNom,e.serie,e['rob-serie'],e.inspecteur,e.macaron,e.obs].join(' ').toLowerCase().includes(q)))
     .sort((a,b)=>(b.date||'').localeCompare(a.date||''));
 }
 function renderEntretiensList(){
@@ -9291,8 +9359,8 @@ function exportEntretiensXLSX(){
   if(typeof XLSX==='undefined'){alert('Export indisponible (bibliothèque XLSX non chargée).');return;}
   const rows=_entFilteredList();
   const ctl=v=>v==='C'?'C':v==='NC'?'NC':v==='NA'?'S.O.':'';
-  const head=['Date','Société','Code','Désignation','N° série','Fabricant','Matériau','Capacité (L)','PS (bar)','PE (bar)','Fabrication','Dernière requalif.','Robinetterie','Gaz','Inspecteur','N° carte TIV','Lieu',...ENT_KEYS.map(k=>ENT_LABEL[k]),'Nb NC','Décision','Prochaine TIV','Échéance','Prochaine requalif.','Macaron','Observations'];
-  const data=rows.map(e=>[_entFr(e.date),COMPANIES[currentCompany].name,e.materielCode,e.materielNom,e.serie,e.fabricant,e.materiau,e.capacite,e.ps,e.pe,e.fabrication,_entFr(e.requalif),e.robinet,e.gaz,e.inspecteur,e.carte,e.lieu,
+  const head=['Date','Société','Code','Désignation','N° série','Fabricant','Matériau','Capacité (L)','PS (bar)','PE (bar)','Fabrication','Dernière requalif.','Gaz','M25×2 tampon','Robinetterie','Marque robinet','N° série robinet','3/8 gaz tampon','Inspecteur','N° carte TIV','Lieu',...ENT_KEYS.map(k=>ENT_LABEL[k]),'Nb NC','Décision','Prochaine TIV','Échéance','Prochaine requalif.','Macaron','Observations'];
+  const data=rows.map(e=>[_entFr(e.date),COMPANIES[currentCompany].name,e.materielCode,e.materielNom,e.serie,e.fabricant,e.materiau,e.capacite,e.ps,e.pe,e.fabrication,_entFr(e.requalif),e.gaz,e['tampon-m25']?'Oui':'Non',e.robinet,e['rob-marque'],e['rob-serie'],e['tampon-38']?'Oui':'Non',e.inspecteur,e.carte,e.lieu,
     ...ENT_KEYS.map(k=>ctl(e.controles&&e.controles[k])),e.nbNC||0,e.decision,_entFr(e['prochaine-tiv']),_ENT_ECH_LBL[_entEch(e)]||'',_entFr(e['prochaine-requalif']),e.macaron,e.obs]);
   const ws=XLSX.utils.aoa_to_sheet([head,...data]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Inspections TIV');
