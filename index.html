@@ -2086,6 +2086,12 @@ function isMatReserve(matId){
     return ids.includes(String(matId))&&fin>=today;
   });
 }
+// Un matériel est un bloc de plongée si sa famille ou sa désignation contient le mot « bloc »
+function isBlocPlongee(m, st){
+  const norm=s=>(s||'').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  const f=((st&&st.familles)||[]).find(x=>x.id===m.famille);
+  return /\bblocs?\b/.test(norm(f&&f.name)) || /\bblocs?\b/.test(norm(m.nom));
+}
 function renderMatTable(co, st){
   const filt = document.getElementById('mat-famille-filter')?.value || '';
   const sfilt = document.getElementById('mat-statut-filter')?.value || '';
@@ -2123,7 +2129,7 @@ function renderMatTable(co, st){
         <td style="white-space:nowrap">
           <button class="btn btn-sm" onclick="openMatDetail('${m.id||m.code}')">Voir</button>
           ${(getUserRole()==='admin'||currentCompany===(SB_PROFILE&&SB_PROFILE.entreprise_id))?`
-          <button class="btn btn-sm btn-edit" onclick="openEntretien('${m.id||m.code}')" style="margin-left:4px" title="Inspection visuelle / entretien">🛠 Entretien</button>
+          ${isBlocPlongee(m,st)?`<button class="btn btn-sm btn-edit" onclick="openEntretien('${m.id||m.code}')" style="margin-left:4px" title="Inspection visuelle TIV du bloc">🛠 Entretien</button>`:''}
           <button class="btn btn-sm btn-edit" onclick="openMatEdit('${m.id||m.code}')" style="margin-left:4px">✏️</button>
           ${canManageEvtPret()?`<button class="btn btn-sm btn-edit" onclick="openImmobilisationModal('${m.id||m.code}')" style="margin-left:4px" title="Programmer une immobilisation">📅</button>`:''}
           <button class="btn btn-sm btn-danger" onclick="deleteMat('${m.id||m.code}')" style="margin-left:4px">🗑</button>
