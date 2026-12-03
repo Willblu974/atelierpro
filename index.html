@@ -4190,8 +4190,10 @@ function onPieceSelectChange(){
   const allCb=document.getElementById('pc-select-all');
   if(allCb) allCb.checked=all.length>0&&cbs.length===all.length;
   if(!bar) return;
-  if(cbs.length>0 && getUserRole()==='admin'){
+  if(cbs.length>0 && (getUserRole()==='admin'||canModifyMat())){
     bar.style.display='flex';
+    const delB=document.getElementById('pc-del-multi-btn');
+    if(delB) delB.style.display=getUserRole()==='admin'?'':'none';
     document.getElementById('pc-select-bar-count').textContent=cbs.length+' pièce'+(cbs.length>1?'s':'')+' sélectionnée'+(cbs.length>1?'s':'');
   }else{
     bar.style.display='none';
@@ -8599,6 +8601,8 @@ function onMatSelectChange(){
     if(bulkBtn) bulkBtn.style.display=canBulkEditMats()?'':'none';
     const codeBtn=document.getElementById('mat-bulk-code-btn');
     if(codeBtn) codeBtn.style.display=canBulkEditMats()?'':'none';
+    const toPcBtn=document.getElementById('mat-to-pc-btn');
+    if(toPcBtn) toPcBtn.style.display=canModifyMat()?'':'none';
     cnt.textContent=cbs.length+' matériel'+(cbs.length>1?'s':'')+' sélectionné'+(cbs.length>1?'s':'');
   }else{
     bar.style.display='none';
@@ -8656,6 +8660,160 @@ async function applyMatBulkEdit(){
     }
   }
 }
+// ── Transfert matériels <-> pièces détachées ──────────────────────────
+let _trxDir='mat2pc', _trxSel=[], _trxPlan=[];
+function _trxPrixNum(v){
+  const n=parseFloat(String(v==null?'':v).replace(/\s/g,'').replace(',','.').replace(/[^\d.]/g,''));
+  return isNaN(n)?0:n;
+}
+function _trxNote(base, extra){
+  const d=new Date().toLocaleDateString('fr-FR');
+  const parts=[base||'', '['+extra.filter(Boolean).join(' · ')+' — transféré le '+d+']'];
+  return parts.filter(Boolean).join('\n').trim();
+}
+function _trxMvtSync(ref,nom,type,qte,motif,apres){
+  return saveToSupabase('mouvements_stock',{id:'mvt_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),entreprise_id:currentCompany,
+    ref_piece:ref,nom_piece:nom,type_mvt:type,qte:qte,motif:motif,ot_lie:null,stock_apres:apres,utilisateur:SB_PROFILE?.nom||'Local'});
+}
+function openTransfer(dir){
+  if(!canModifyMat()){alert('❌ Vous ne pouvez pas modifier les données de cette entreprise.');return;}
+  _trxDir=dir;
+  const co=COMPANIES[currentCompany], st=state[currentCompany];
+  ensureMatState(co); ensurePieceState(co);
+  if(dir==='mat2pc'){
+    const ids=Array.from(document.querySelectorAll('.mat-select-cb:checked')).map(cb=>cb.dataset.id||cb.dataset.code);
+    _trxSel=ids.map(id=>st.materiels.find(m=>String(m.id||m.code)===String(id))).filter(Boolean);
+    document.getElementById('tr-x-title').textContent='🔩 Transférer '+_trxSel.length+' matériel'+(_trxSel.length>1?'s':'')+' en pièces détachées';
+    document.getElementById('tr-x-col-src').textContent='Code matériel';
+    document.getElementById('tr-x-col-dst').textContent='Référence pièce';
+    document.getElementById('tr-x-info').textContent='Le code devient la référence, le prix d\'achat devient le prix unitaire. N° de série et famille sont gardés dans les notes. Les matériels prêtés ou réservés ne peuvent pas être transférés.';
+    document.getElementById('tr-x-stock').value=1;
+    document.getElementById('tr-x-seuil').value=0;
+  }else{
+    const refs=Array.from(document.querySelectorAll('.pc-select-cb:checked')).map(cb=>cb.dataset.ref);
+    _trxSel=refs.map(r=>st.pieces.find(p=>String(p.ref)===String(r)||String(p.id)===String(r))).filter(Boolean);
+    document.getElementById('tr-x-title').textContent='🛠 Transférer '+_trxSel.length+' pièce'+(_trxSel.length>1?'s':'')+' en matériels';
+    document.getElementById('tr-x-col-src').textContent='Référence pièce';
+    document.getElementById('tr-x-col-dst').textContent='Code matériel';
+    document.getElementById('tr-x-info').textContent='Chaque pièce devient UN matériel (la référence devient le code, le prix devient le prix d\'achat). Le stock, la compatibilité et le seuil sont gardés dans les notes, et une sortie de stock est enregistrée.';
+    document.getElementById('tr-x-famille').innerHTML=(st.familles||[]).map(f=>'<option value="'+_escBulk(f.id)+'">'+(f.icon||'')+' '+_escBulk(f.name)+'</option>').join('');
+    document.getElementById('tr-x-statut').innerHTML=(st.statuts||[]).map(s=>'<option value="'+_escBulk(s.id)+'">'+(s.icon||'')+' '+_escBulk(s.name)+'</option>').join('');
+  }
+  document.getElementById('tr-x-opts-pc').style.display=dir==='mat2pc'?'grid':'none';
+  document.getElementById('tr-x-opts-mat').style.display=dir==='pc2mat'?'grid':'none';
+  previewTransfer();
+  document.getElementById('modal-transfer').classList.add('open');
+}
+function previewTransfer(){
+  const st=state[currentCompany];
+  const pretId=(typeof findPretStatutId==='function')?findPretStatutId():null;
+  let plan;
+  if(_trxDir==='mat2pc'){
+    const refs=new Set((st.pieces||[]).map(p=>String(p.ref)));
+    const pids=new Set((st.pieces||[]).map(p=>String(p.id)));
+    plan=_trxSel.map(m=>{
+      const key=String(m.id||m.code);
+      let err='';
+      if(refs.has(String(m.code))||pids.has(String(m.code))) err='Référence déjà utilisée en pièces';
+      else if(isMatReserve(key)) err='Réservé / immobilisé';
+      else if(pretId&&m.statut===pretId) err='Prêté';
+      return {src:m, nom:m.nom, from:m.code, to:m.code, err};
+    });
+  }else{
+    const codes=new Set((st.materiels||[]).map(m=>String(m.code)));
+    const mids=new Set((st.materiels||[]).map(m=>String(m.id)));
+    plan=_trxSel.map(p=>({src:p, nom:p.nom, from:p.ref, to:p.ref,
+      err:(codes.has(String(p.ref))||mids.has(String(p.ref)))?'Code déjà utilisé en matériels':''}));
+  }
+  // doublons dans la sélection
+  const cnt={}; plan.forEach(p=>{cnt[p.to]=(cnt[p.to]||0)+1;});
+  plan.forEach(p=>{ if(!p.err&&cnt[p.to]>1) p.err='En double'; });
+  _trxPlan=plan;
+  document.getElementById('tr-x-preview').innerHTML=plan.map(p=>'<tr><td>'+_escBulk(p.nom)+'</td><td>'+_escBulk(p.from)+'</td><td>'
+    +(p.err?'<span style="color:var(--text3)">—</span>':'<strong style="color:var(--teal)">'+_escBulk(p.to)+'</strong>')+'</td><td>'
+    +(p.err?'<span style="color:var(--red);font-weight:600">⚠ '+p.err+'</span>':'<span style="color:var(--teal)">✓</span>')+'</td></tr>').join('');
+  const okN=plan.filter(p=>!p.err).length, koN=plan.length-okN;
+  const msg=document.getElementById('tr-x-msg');
+  if(!okN){msg.style.color='var(--red)';msg.textContent='⚠ Aucun article ne peut être transféré.';}
+  else if(koN){msg.style.color='var(--amber)';msg.textContent=okN+' article'+(okN>1?'s seront transférés':' sera transféré')+', '+koN+' ignoré'+(koN>1?'s':'')+' (voir ⚠).';}
+  else{msg.style.color='var(--teal)';msg.textContent=okN+' article'+(okN>1?'s seront transférés':' sera transféré')+'.';}
+  document.getElementById('tr-x-save').disabled=!okN;
+}
+async function applyTransfer(){
+  previewTransfer();
+  const todo=_trxPlan.filter(p=>!p.err);
+  if(!todo.length) return;
+  const dirTxt=_trxDir==='mat2pc'?'en pièces détachées':'en matériels';
+  const ok=await customConfirm('Transférer '+todo.length+' article'+(todo.length>1?'s':'')+' '+dirTxt+' ? Ils seront retirés de leur liste actuelle.',
+    {title:'Confirmer le transfert',icon:'🔁',okLabel:'✅ Transférer',danger:false});
+  if(!ok) return;
+  document.getElementById('tr-x-save').disabled=true;
+  const st=state[currentCompany];
+  const writes=[], deletes=[];
+  if(_trxDir==='mat2pc'){
+    const stock=Math.max(0,parseInt(document.getElementById('tr-x-stock').value,10)||0);
+    const seuil=Math.max(0,parseInt(document.getElementById('tr-x-seuil').value,10)||0);
+    todo.forEach(p=>{
+      const m=p.src;
+      const fam=(st.familles||[]).find(f=>f.id===m.famille);
+      const prix=_trxPrixNum(m.prixAchat);
+      const rec={id:m.code, ref:m.code, nom:m.nom, fourn:m.fourn||'', compat:'',
+        prix:prix?prix.toFixed(2)+' €':'—', stock, seuil,
+        st:stock===0?'alert':stock<=seuil?'warn':'ok',
+        notes:_trxNote(m.notes,['Ex-matériel', m.serie?'N° série : '+m.serie:'', fam?'Famille : '+fam.name:''])};
+      st.pieces.push(rec);
+      if(stock>0) pushMouvement(rec.ref,rec.nom,'in',stock,'Transfert depuis matériels',stock);
+      if(stock>0) writes.push(()=>_trxMvtSync(rec.ref,rec.nom,'in',stock,'Transfert depuis matériels',stock));
+      const oldId=m.id||m.code;
+      addDeletedMatId(currentCompany,oldId);
+      writes.push(()=>saveToSupabase('pieces',{id:rec.id,entreprise_id:currentCompany,ref:rec.ref,nom:rec.nom,compat:rec.compat,prix:rec.prix,stock:rec.stock,seuil:rec.seuil,notes:rec.notes,fournisseur:rec.fourn||null}));
+      deletes.push(()=>deleteFromSupabase('materiels',oldId));
+    });
+    const gone=new Set(todo.map(p=>p.src));
+    st.materiels=st.materiels.filter(m=>!gone.has(m));
+  }else{
+    const famille=document.getElementById('tr-x-famille').value;
+    const statut=document.getElementById('tr-x-statut').value;
+    if(!famille||!statut){alert('Choisissez une famille et un statut.');document.getElementById('tr-x-save').disabled=false;return;}
+    // un id réutilisé ne doit pas rester dans la liste des matériels supprimés
+    const delKey='ap_deleted_mat_'+currentCompany;
+    const delIds=getDeletedMatIds(currentCompany);
+    todo.forEach(p=>{
+      const pc=p.src;
+      const mat={id:pc.ref, code:pc.ref, nom:pc.nom, famille, statut, fourn:pc.fourn||'',
+        serie:'', maint:'', revision:null, cout:'', prixAchat:(pc.prix&&pc.prix!=='—')?pc.prix:'', prixLoc:'', dateAchat:null, dateMS:'',
+        notes:_trxNote(pc.notes,['Ex-pièce détachée', pc.compat?'Compatibilité : '+pc.compat:'', 'Stock au transfert : '+(pc.stock||0), pc.seuil?'Seuil : '+pc.seuil:''])};
+      st.materiels.push(mat);
+      const i=delIds.indexOf(mat.id); if(i>=0) delIds.splice(i,1);
+      if((pc.stock||0)>0) pushMouvement(pc.ref,pc.nom,'out',pc.stock,'Transfert vers matériels',0);
+      if((pc.stock||0)>0) writes.push(()=>_trxMvtSync(pc.ref,pc.nom,'out',pc.stock,'Transfert vers matériels',0));
+      const oldId=pc.id||pc.ref;
+      writes.push(()=>syncMaterielToSupabase(mat));
+      deletes.push(()=>deleteFromSupabase('pieces',oldId));
+    });
+    try{localStorage.setItem(delKey,JSON.stringify(delIds));}catch(e){}
+    const gone=new Set(todo.map(p=>p.src));
+    st.pieces=st.pieces.filter(p=>!gone.has(p));
+  }
+  saveToStorage();
+  closeModal('modal-transfer');
+  if(_trxDir==='mat2pc') deselectAllMats(); else deselectAllPieces();
+  const co=COMPANIES[currentCompany];
+  renderMateriels(co,st);
+  renderPieces(co);
+  if(typeof renderStock==='function'){try{renderStock(co);}catch(e){}}
+  if(typeof showToast==='function') showToast('🔁 '+todo.length+' article'+(todo.length>1?'s':'')+' transféré'+(todo.length>1?'s':'')+' '+dirTxt,'success');
+  if(SB&&SB_MODE==='online'){
+    window._suppressRealtime=true;
+    try{
+      // écrire d'abord la nouvelle fiche, ensuite supprimer l'ancienne
+      await Promise.allSettled(writes.map(f=>f()));
+      const errs=(await Promise.allSettled(deletes.map(f=>f()))).filter(r=>r.status==='rejected'||r.value);
+      if(errs.length) console.warn('[applyTransfer] suppressions Supabase non synchronisées :',errs.length);
+    } finally { setTimeout(()=>{window._suppressRealtime=false;},500); }
+  }
+}
+
 // ── Modification groupée des codes ────────────────────────────────────
 let _matCodesSel=[]; // matériels sélectionnés, dans l'ordre du tableau
 let _matCodesPlan=[]; // [{mat, oldCode, newCode, err}]
@@ -9154,8 +9312,38 @@ function libererMateriel(matId){
   <button class="btn btn-sm" style="background:#fff;color:#92400e;font-weight:600;white-space:nowrap" onclick="ouvrirImmobMulti()">📅 Immobiliser</button>
   <button class="btn btn-sm" id="mat-bulk-edit-btn" style="background:#fff;color:#1d4ed8;font-weight:600;white-space:nowrap;display:none" onclick="openMatBulkEdit()">✏️ Statut / Famille</button>
   <button class="btn btn-sm" id="mat-bulk-code-btn" style="background:#fff;color:#6d28d9;font-weight:600;white-space:nowrap;display:none" onclick="openMatBulkCode()">🔢 Codes</button>
+  <button class="btn btn-sm" id="mat-to-pc-btn" style="background:#fff;color:#0f766e;font-weight:600;white-space:nowrap;display:none" onclick="openTransfer('mat2pc')">🔩 → Pièces détachées</button>
   <button class="btn btn-sm" id="mat-del-multi-btn" style="background:#fff;color:#a32d2d;font-weight:600;white-space:nowrap;display:none" onclick="deleteMatsMulti()">🗑 Supprimer</button>
   <button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff;white-space:nowrap" onclick="deselectAllMats()">✕ Annuler</button>
+</div>
+
+<!-- Transfert matériels <-> pièces détachées -->
+<div class="modal-bg" id="modal-transfer">
+  <div class="modal">
+    <div class="modal-header">
+      <strong id="tr-x-title">Transférer</strong>
+      <button class="btn btn-sm" onclick="closeModal('modal-transfer')">&#10005;</button>
+    </div>
+    <div style="padding:20px;display:flex;flex-direction:column;gap:14px">
+      <div id="tr-x-opts-pc" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="form-group"><label>Stock initial de chaque pièce</label><input type="number" id="tr-x-stock" value="1" min="0" oninput="previewTransfer()"></div>
+        <div class="form-group"><label>Seuil d'alerte</label><input type="number" id="tr-x-seuil" value="0" min="0"></div>
+      </div>
+      <div id="tr-x-opts-mat" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="form-group"><label>Famille *</label><select id="tr-x-famille"></select></div>
+        <div class="form-group"><label>Statut *</label><select id="tr-x-statut"></select></div>
+      </div>
+      <div id="tr-x-info" style="font-size:12px;color:var(--text3)"></div>
+      <div id="tr-x-msg" style="font-size:12px;font-weight:600"></div>
+      <div style="max-height:280px;overflow-y:auto;border:1px solid var(--border);border-radius:8px">
+        <table style="width:100%;font-size:13px"><thead><tr><th>Désignation</th><th id="tr-x-col-src">Code</th><th id="tr-x-col-dst">Référence</th><th></th></tr></thead><tbody id="tr-x-preview"></tbody></table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-transfer')">Annuler</button>
+      <button class="btn btn-primary" id="tr-x-save" onclick="applyTransfer()">✅ Transférer</button>
+    </div>
+  </div>
 </div>
 
 <!-- Modification groupée des codes matériels -->
@@ -9222,7 +9410,8 @@ function libererMateriel(matId){
 <!-- Barre flottante sélection pièces détachées -->
 <div id="pc-select-bar" style="display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--teal);color:#fff;border-radius:12px;padding:10px 20px;align-items:center;gap:10px;box-shadow:0 4px 20px rgba(0,0,0,.25);z-index:9999;max-width:90vw;flex-wrap:wrap;justify-content:center">
   <span id="pc-select-bar-count" style="font-weight:600;white-space:nowrap"></span>
-  <button class="btn btn-sm" style="background:#fff;color:#a32d2d;font-weight:600;white-space:nowrap" onclick="deletePiecesMulti()">🗑 Supprimer la sélection</button>
+  <button class="btn btn-sm" id="pc-to-mat-btn" style="background:#fff;color:#0f766e;font-weight:600;white-space:nowrap" onclick="openTransfer('pc2mat')">🛠 → Matériels</button>
+  <button class="btn btn-sm" id="pc-del-multi-btn" style="background:#fff;color:#a32d2d;font-weight:600;white-space:nowrap" onclick="deletePiecesMulti()">🗑 Supprimer la sélection</button>
   <button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff;white-space:nowrap" onclick="deselectAllPieces()">✕ Annuler</button>
 </div>
 
