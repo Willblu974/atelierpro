@@ -8584,6 +8584,8 @@ function onMatSelectChange(){
     bar.style.display='flex';
     const delBtn=document.getElementById('mat-del-multi-btn');
     if(delBtn) delBtn.style.display=(getUserRole()==='admin')?'':'none';
+    const bulkBtn=document.getElementById('mat-bulk-edit-btn');
+    if(bulkBtn) bulkBtn.style.display=canBulkEditMats()?'':'none';
     cnt.textContent=cbs.length+' matériel'+(cbs.length>1?'s':'')+' sélectionné'+(cbs.length>1?'s':'');
   }else{
     bar.style.display='none';
@@ -8591,6 +8593,55 @@ function onMatSelectChange(){
   const all=document.querySelectorAll('.mat-select-cb');
   const allCb=document.getElementById('mat-select-all');
   if(allCb) allCb.checked=all.length>0&&cbs.length===all.length;
+}
+// ── Modification groupée statut / famille ─────────────────────────────
+// Mêmes droits que le bouton ✏️ de chaque ligne
+function canBulkEditMats(){
+  return getUserRole()==='admin'||currentCompany===(SB_PROFILE&&SB_PROFILE.entreprise_id);
+}
+function _escBulk(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function openMatBulkEdit(){
+  if(!canBulkEditMats()){alert('❌ Vous ne pouvez pas modifier les matériels de cette entreprise.');return;}
+  const ids=Array.from(document.querySelectorAll('.mat-select-cb:checked')).map(cb=>cb.dataset.id||cb.dataset.code);
+  if(!ids.length) return;
+  const st=state[currentCompany];
+  const mats=(st.materiels||[]).filter(m=>ids.includes(String(m.id||m.code)));
+  document.getElementById('mat-bulk-title').textContent='✏️ Modifier '+mats.length+' matériel'+(mats.length>1?'s':'');
+  document.getElementById('mat-bulk-list').innerHTML=mats.map(m=>'<div><strong>'+_escBulk(m.code)+'</strong> — '+_escBulk(m.nom)+'</div>').join('');
+  document.getElementById('mat-bulk-statut').innerHTML='<option value="">— Ne pas modifier —</option>'+(st.statuts||[]).map(s=>'<option value="'+_escBulk(s.id)+'">'+(s.icon||'')+' '+_escBulk(s.name)+'</option>').join('');
+  document.getElementById('mat-bulk-famille').innerHTML='<option value="">— Ne pas modifier —</option>'+(st.familles||[]).map(f=>'<option value="'+_escBulk(f.id)+'">'+(f.icon||'')+' '+_escBulk(f.name)+'</option>').join('');
+  document.getElementById('mat-bulk-save').disabled=false;
+  document.getElementById('modal-mat-bulk').classList.add('open');
+}
+async function applyMatBulkEdit(){
+  const newStatut=document.getElementById('mat-bulk-statut').value;
+  const newFamille=document.getElementById('mat-bulk-famille').value;
+  if(!newStatut&&!newFamille){alert('Choisissez un nouveau statut et/ou une nouvelle famille.');return;}
+  const ids=Array.from(document.querySelectorAll('.mat-select-cb:checked')).map(cb=>cb.dataset.id||cb.dataset.code);
+  if(!ids.length){closeModal('modal-mat-bulk');return;}
+  ensureMatState(COMPANIES[currentCompany]);
+  const changed=[];
+  (state[currentCompany].materiels||[]).forEach(m=>{
+    if(!ids.includes(String(m.id||m.code))) return;
+    if(newStatut) m.statut=newStatut;
+    if(newFamille) m.famille=newFamille;
+    changed.push(m);
+  });
+  document.getElementById('mat-bulk-save').disabled=true;
+  saveToStorage();
+  closeModal('modal-mat-bulk');
+  deselectAllMats();
+  renderMateriels(COMPANIES[currentCompany],state[currentCompany]);
+  const quoi=[newStatut?'statut':'',newFamille?'famille':''].filter(Boolean).join(' et ');
+  if(typeof showToast==='function') showToast('✏️ '+quoi+' mis à jour sur '+changed.length+' matériel'+(changed.length>1?'s':''),'success');
+  if(SB&&SB_MODE==='online'){
+    const res=await Promise.allSettled(changed.map(m=>syncMaterielToSupabase(m)));
+    const ko=res.filter(r=>r.status==='rejected');
+    if(ko.length){
+      console.warn('[applyMatBulkEdit] Supabase non synchronisé ('+ko.length+'):',ko[0].reason);
+      if(typeof showToast==='function') showToast('⚠️ '+ko.length+' matériel(s) non synchronisé(s) avec le serveur','error');
+    }
+  }
 }
 function toggleSelectAllMats(cb){
   document.querySelectorAll('.mat-select-cb').forEach(function(el){el.checked=cb.checked;});
@@ -8692,7 +8743,7 @@ function confirmerPretMulti(){
   saveToStorage();
   closeModal('modal-pret-multi');
   deselectAllMats();
-  renderMat(COMPANIES[currentCompany],state[currentCompany]);
+  renderMateriels(COMPANIES[currentCompany],state[currentCompany]);
   if(typeof showToast==='function') showToast('📤 '+matIds.length+' matériel(s) passé(s) en statut Prêté','success');
   else alert('✅ '+matIds.length+' matériel(s) passé(s) en statut Prêté jusqu\'au '+fin+'.');
 }
@@ -9005,8 +9056,35 @@ function libererMateriel(matId){
   <span id="mat-pret-bar-count" style="font-weight:600;white-space:nowrap"></span>
   <button class="btn btn-sm" style="background:#fff;color:var(--teal);font-weight:600;white-space:nowrap" onclick="ouvrirPretMulti()">📤 Prêter la sélection</button>
   <button class="btn btn-sm" style="background:#fff;color:#92400e;font-weight:600;white-space:nowrap" onclick="ouvrirImmobMulti()">📅 Immobiliser</button>
+  <button class="btn btn-sm" id="mat-bulk-edit-btn" style="background:#fff;color:#1d4ed8;font-weight:600;white-space:nowrap;display:none" onclick="openMatBulkEdit()">✏️ Statut / Famille</button>
   <button class="btn btn-sm" id="mat-del-multi-btn" style="background:#fff;color:#a32d2d;font-weight:600;white-space:nowrap;display:none" onclick="deleteMatsMulti()">🗑 Supprimer</button>
   <button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff;white-space:nowrap" onclick="deselectAllMats()">✕ Annuler</button>
+</div>
+
+<!-- Modification groupée statut / famille des matériels -->
+<div class="modal-bg" id="modal-mat-bulk">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <strong id="mat-bulk-title">✏️ Modifier la sélection</strong>
+      <button class="btn btn-sm" onclick="closeModal('modal-mat-bulk')">&#10005;</button>
+    </div>
+    <div style="padding:20px;display:flex;flex-direction:column;gap:14px">
+      <div id="mat-bulk-list" style="background:var(--surface2);border-radius:8px;padding:10px 14px;font-size:13px;max-height:140px;overflow-y:auto"></div>
+      <div class="form-group">
+        <label>Nouveau statut</label>
+        <select id="mat-bulk-statut"></select>
+      </div>
+      <div class="form-group">
+        <label>Nouvelle famille</label>
+        <select id="mat-bulk-famille"></select>
+      </div>
+      <div style="font-size:12px;color:var(--text3)">Laissez « Ne pas modifier » pour garder la valeur actuelle de chaque matériel.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-mat-bulk')">Annuler</button>
+      <button class="btn btn-primary" id="mat-bulk-save" onclick="applyMatBulkEdit()">✅ Appliquer</button>
+    </div>
+  </div>
 </div>
 
 <!-- Barre flottante sélection pièces détachées -->
