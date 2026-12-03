@@ -566,7 +566,7 @@ textarea{resize:vertical;min-height:80px;}
         <button class="btn btn-sm btn-edit" onclick="openImportPiecesModal()">📥 Importer un fichier</button>
         <button class="btn btn-sm" onclick="openExportPiecesModal()" style="margin-left:4px">📤 Exporter XLSX</button>
       </div>
-      <div class="card"><div class="card-body table-sticky"><table><thead><tr><th>Référence</th><th>Désignation</th><th>Compatibilités matériels</th><th>Fournisseur</th><th>Prix unitaire (€)</th><th>Stock</th><th>Seuil min</th><th></th></tr></thead><tbody id="pieces-tbody"></tbody></table></div></div>
+      <div class="card"><div class="card-body table-sticky"><table><thead><tr><th style="width:28px"><input type="checkbox" id="pc-select-all" onchange="toggleSelectAllPieces(this)" title="Tout sélectionner" style="cursor:pointer"></th><th>Référence</th><th>Désignation</th><th>Compatibilités matériels</th><th>Fournisseur</th><th>Prix unitaire (€)</th><th>Stock</th><th>Seuil min</th><th></th></tr></thead><tbody id="pieces-tbody"></tbody></table></div></div>
       <!-- Archives mouvements pièces détachées -->
       <div class="section-header" style="margin-top:18px">
         <div class="section-title">📦 Archives mouvements pièces détachées</div>
@@ -4061,6 +4061,7 @@ function renderPiecesTable(){
     ?filtered.map(p=>{
         const sb=p.st==='alert'?bdg('alert',p.stock+' u.'):p.st==='warn'?bdg('warn',p.stock+' u.'):bdg('ok',p.stock+' u.');
         return `<tr>
+          <td style="text-align:center;width:32px"><input type="checkbox" class="pc-select-cb" data-ref="${String(p.ref).replace(/"/g,'&quot;')}" onchange="onPieceSelectChange()" style="width:16px;height:16px;cursor:pointer;accent-color:var(--teal)"></td>
           <td><strong>${p.ref}</strong></td>
           <td>${p.nom}</td>
           <td style="font-size:12px">${p.compat||'—'}</td>
@@ -4075,7 +4076,8 @@ function renderPiecesTable(){
           </td>
         </tr>`;
       }).join('')
-    :`<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text3)">Aucune pièce trouvée</td></tr>`;
+    :`<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text3)">Aucune pièce trouvée</td></tr>`;
+  onPieceSelectChange();
 }
 
 let editingPieceId=null;
@@ -4154,6 +4156,72 @@ async function deletePiece(id){
   if(SB&&SB_MODE==='online'){
     const err=await deleteFromSupabase('pieces',pieceUUID);
     if(err) console.warn('[deletePiece] Supabase non synchronisé:',err.message);
+  }
+}
+
+
+/* ── SÉLECTION MULTIPLE ET SUPPRESSION GROUPÉE ─────────────── */
+async function deleteMatsMulti(){
+  if(getUserRole()!=='admin'){alert('❌ Seul l\'administrateur peut supprimer des matériels.');return;}
+  const ids=Array.from(document.querySelectorAll('.mat-select-cb:checked')).map(cb=>cb.dataset.id||cb.dataset.code);
+  if(!ids.length) return;
+  const confirmed=await customConfirm('Supprimer '+ids.length+' matériel'+(ids.length>1?'s':'')+' ? Cette action est irréversible.');
+  if(!confirmed) return;
+  ensureMatState(COMPANIES[currentCompany]);
+  const uuids=[];
+  state[currentCompany].materiels=state[currentCompany].materiels.filter(m=>{
+    if(ids.includes(m.id)||ids.includes(m.code)){ const u=m.id||m.code; uuids.push(u); addDeletedMatId(currentCompany,u); return false; }
+    return true;
+  });
+  saveToStorage();
+  deselectAllMats();
+  renderMateriels(COMPANIES[currentCompany],state[currentCompany]);
+  if(typeof showToast==='function') showToast('🗑 '+uuids.length+' matériel'+(uuids.length>1?'s':'')+' supprimé'+(uuids.length>1?'s':''),'success');
+  if(SB&&SB_MODE==='online'){
+    const errs=(await Promise.all(uuids.map(u=>deleteFromSupabase('materiels',u)))).filter(Boolean);
+    if(errs.length) console.warn('[deleteMatsMulti] Supabase non synchronisé ('+errs.length+'):',errs[0].message);
+  }
+}
+
+function onPieceSelectChange(){
+  const cbs=document.querySelectorAll('.pc-select-cb:checked');
+  const all=document.querySelectorAll('.pc-select-cb');
+  const bar=document.getElementById('pc-select-bar');
+  const allCb=document.getElementById('pc-select-all');
+  if(allCb) allCb.checked=all.length>0&&cbs.length===all.length;
+  if(!bar) return;
+  if(cbs.length>0 && getUserRole()==='admin'){
+    bar.style.display='flex';
+    document.getElementById('pc-select-bar-count').textContent=cbs.length+' pièce'+(cbs.length>1?'s':'')+' sélectionnée'+(cbs.length>1?'s':'');
+  }else{
+    bar.style.display='none';
+  }
+}
+function toggleSelectAllPieces(cb){
+  document.querySelectorAll('.pc-select-cb').forEach(el=>{el.checked=cb.checked;});
+  onPieceSelectChange();
+}
+function deselectAllPieces(){
+  document.querySelectorAll('.pc-select-cb').forEach(el=>{el.checked=false;});
+  onPieceSelectChange();
+}
+async function deletePiecesMulti(){
+  if(getUserRole()!=='admin'){alert('❌ Seul l\'administrateur peut supprimer des pièces détachées.');return;}
+  const refs=Array.from(document.querySelectorAll('.pc-select-cb:checked')).map(cb=>cb.dataset.ref);
+  if(!refs.length) return;
+  const confirmed=await customConfirm('Supprimer '+refs.length+' pièce'+(refs.length>1?'s':'')+' ? Cette action est irréversible.');
+  if(!confirmed) return;
+  const uuids=[];
+  state[currentCompany].pieces=state[currentCompany].pieces.filter(p=>{
+    if(refs.includes(String(p.ref))||refs.includes(String(p.id))){ uuids.push(p.id||p.ref); return false; }
+    return true;
+  });
+  saveToStorage();
+  renderPieces(COMPANIES[currentCompany]);
+  if(typeof showToast==='function') showToast('🗑 '+uuids.length+' pièce'+(uuids.length>1?'s':'')+' supprimée'+(uuids.length>1?'s':''),'success');
+  if(SB&&SB_MODE==='online'){
+    const errs=(await Promise.all(uuids.map(u=>deleteFromSupabase('pieces',u)))).filter(Boolean);
+    if(errs.length) console.warn('[deletePiecesMulti] Supabase non synchronisé ('+errs.length+'):',errs[0].message);
   }
 }
 
@@ -8514,6 +8582,8 @@ function onMatSelectChange(){
   if(!bar)return;
   if(cbs.length>0){
     bar.style.display='flex';
+    const delBtn=document.getElementById('mat-del-multi-btn');
+    if(delBtn) delBtn.style.display=(getUserRole()==='admin')?'':'none';
     cnt.textContent=cbs.length+' matériel'+(cbs.length>1?'s':'')+' sélectionné'+(cbs.length>1?'s':'');
   }else{
     bar.style.display='none';
@@ -8935,7 +9005,15 @@ function libererMateriel(matId){
   <span id="mat-pret-bar-count" style="font-weight:600;white-space:nowrap"></span>
   <button class="btn btn-sm" style="background:#fff;color:var(--teal);font-weight:600;white-space:nowrap" onclick="ouvrirPretMulti()">📤 Prêter la sélection</button>
   <button class="btn btn-sm" style="background:#fff;color:#92400e;font-weight:600;white-space:nowrap" onclick="ouvrirImmobMulti()">📅 Immobiliser</button>
+  <button class="btn btn-sm" id="mat-del-multi-btn" style="background:#fff;color:#a32d2d;font-weight:600;white-space:nowrap;display:none" onclick="deleteMatsMulti()">🗑 Supprimer</button>
   <button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff;white-space:nowrap" onclick="deselectAllMats()">✕ Annuler</button>
+</div>
+
+<!-- Barre flottante sélection pièces détachées -->
+<div id="pc-select-bar" style="display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--teal);color:#fff;border-radius:12px;padding:10px 20px;align-items:center;gap:10px;box-shadow:0 4px 20px rgba(0,0,0,.25);z-index:9999;max-width:90vw;flex-wrap:wrap;justify-content:center">
+  <span id="pc-select-bar-count" style="font-weight:600;white-space:nowrap"></span>
+  <button class="btn btn-sm" style="background:#fff;color:#a32d2d;font-weight:600;white-space:nowrap" onclick="deletePiecesMulti()">🗑 Supprimer la sélection</button>
+  <button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff;white-space:nowrap" onclick="deselectAllPieces()">✕ Annuler</button>
 </div>
 
 <!-- Modal prêt multi-matériels -->
