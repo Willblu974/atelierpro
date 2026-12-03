@@ -8586,6 +8586,8 @@ function onMatSelectChange(){
     if(delBtn) delBtn.style.display=(getUserRole()==='admin')?'':'none';
     const bulkBtn=document.getElementById('mat-bulk-edit-btn');
     if(bulkBtn) bulkBtn.style.display=canBulkEditMats()?'':'none';
+    const codeBtn=document.getElementById('mat-bulk-code-btn');
+    if(codeBtn) codeBtn.style.display=canBulkEditMats()?'':'none';
     cnt.textContent=cbs.length+' matériel'+(cbs.length>1?'s':'')+' sélectionné'+(cbs.length>1?'s':'');
   }else{
     bar.style.display='none';
@@ -8641,6 +8643,89 @@ async function applyMatBulkEdit(){
       console.warn('[applyMatBulkEdit] Supabase non synchronisé ('+ko.length+'):',ko[0].reason);
       if(typeof showToast==='function') showToast('⚠️ '+ko.length+' matériel(s) non synchronisé(s) avec le serveur','error');
     }
+  }
+}
+// ── Modification groupée des codes ────────────────────────────────────
+let _matCodesSel=[]; // matériels sélectionnés, dans l'ordre du tableau
+let _matCodesPlan=[]; // [{mat, oldCode, newCode, err}]
+function openMatBulkCode(){
+  if(!canBulkEditMats()){alert('❌ Vous ne pouvez pas modifier les matériels de cette entreprise.');return;}
+  const ids=Array.from(document.querySelectorAll('.mat-select-cb:checked')).map(cb=>cb.dataset.id||cb.dataset.code);
+  if(!ids.length) return;
+  const mats=state[currentCompany].materiels||[];
+  _matCodesSel=ids.map(id=>mats.find(m=>String(m.id||m.code)===String(id))).filter(Boolean);
+  document.getElementById('mat-codes-title').textContent='🔢 Modifier les codes de '+_matCodesSel.length+' matériel'+(_matCodesSel.length>1?'s':'');
+  ['mat-codes-prefix','mat-codes-suffix','mat-codes-find','mat-codes-repl'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('mat-codes-start').value=1;
+  document.getElementById('mat-codes-pad').value=3;
+  document.querySelector('input[name="mat-codes-mode"][value="renum"]').checked=true;
+  updateMatCodesMode();
+  document.getElementById('modal-mat-codes').classList.add('open');
+}
+function updateMatCodesMode(){
+  const mode=document.querySelector('input[name="mat-codes-mode"]:checked').value;
+  document.getElementById('mat-codes-renum').style.display=mode==='renum'?'grid':'none';
+  document.getElementById('mat-codes-replace').style.display=mode==='replace'?'grid':'none';
+  previewMatCodes();
+}
+function previewMatCodes(){
+  const mode=document.querySelector('input[name="mat-codes-mode"]:checked').value;
+  let plan;
+  if(mode==='renum'){
+    const prefix=document.getElementById('mat-codes-prefix').value;
+    const suffix=document.getElementById('mat-codes-suffix').value;
+    const start=parseInt(document.getElementById('mat-codes-start').value,10);
+    const pad=Math.min(10,Math.max(1,parseInt(document.getElementById('mat-codes-pad').value,10)||1));
+    const n0=isNaN(start)?1:start;
+    plan=_matCodesSel.map((m,i)=>({mat:m,oldCode:m.code,newCode:(prefix+String(n0+i).padStart(pad,'0')+suffix).trim()}));
+  }else{
+    const find=document.getElementById('mat-codes-find').value;
+    const repl=document.getElementById('mat-codes-repl').value;
+    plan=_matCodesSel.map(m=>({mat:m,oldCode:m.code,newCode:find?m.code.split(find).join(repl).trim():m.code}));
+  }
+  // Contrôles : code vide, doublon dans la sélection, code déjà pris par un matériel non sélectionné
+  const selKeys=new Set(_matCodesSel.map(m=>String(m.id||m.code)));
+  const others=new Set((state[currentCompany].materiels||[]).filter(m=>!selKeys.has(String(m.id||m.code))).map(m=>m.code));
+  const count={};plan.forEach(p=>{count[p.newCode]=(count[p.newCode]||0)+1;});
+  plan.forEach(p=>{
+    p.err=!p.newCode?'Code vide':count[p.newCode]>1?'En double':others.has(p.newCode)?'Déjà utilisé':'';
+  });
+  _matCodesPlan=plan;
+  const nbChg=plan.filter(p=>p.newCode!==p.oldCode).length;
+  const nbErr=plan.filter(p=>p.err).length;
+  document.getElementById('mat-codes-preview').innerHTML=plan.map(p=>{
+    const same=p.newCode===p.oldCode;
+    return '<tr><td>'+_escBulk(p.mat.nom)+'</td><td>'+_escBulk(p.oldCode)+'</td><td style="color:var(--text3)">→</td><td>'
+      +(p.err?'<span style="color:var(--red);font-weight:600">'+_escBulk(p.newCode||'—')+' ⚠ '+p.err+'</span>'
+        :same?'<span style="color:var(--text3)">'+_escBulk(p.newCode)+' (inchangé)</span>'
+        :'<strong style="color:var(--teal)">'+_escBulk(p.newCode)+'</strong>')
+      +'</td></tr>';
+  }).join('');
+  const msg=document.getElementById('mat-codes-msg');
+  if(nbErr){msg.style.color='var(--red)';msg.textContent='⚠ '+nbErr+' code'+(nbErr>1?'s posent':' pose')+' problème : corrigez avant d\'appliquer.';}
+  else{msg.style.color='var(--teal)';msg.textContent=nbChg?nbChg+' code'+(nbChg>1?'s seront modifiés':' sera modifié')+'.':'Aucun changement pour l\'instant.';}
+  document.getElementById('mat-codes-save').disabled=!!nbErr||!nbChg;
+}
+async function applyMatBulkCode(){
+  previewMatCodes();
+  const todo=_matCodesPlan.filter(p=>p.newCode!==p.oldCode);
+  if(!todo.length||_matCodesPlan.some(p=>p.err)) return;
+  const ok=await customConfirm('Modifier le code de '+todo.length+' matériel'+(todo.length>1?'s':'')+' ?');
+  if(!ok) return;
+  todo.forEach(p=>{
+    if(!p.mat.id) p.mat.id=p.oldCode; // garde l'identifiant d'origine pour ne pas casser les liens
+    p.mat.code=p.newCode;
+  });
+  document.getElementById('mat-codes-save').disabled=true;
+  saveToStorage();
+  closeModal('modal-mat-codes');
+  deselectAllMats();
+  renderMateriels(COMPANIES[currentCompany],state[currentCompany]);
+  if(typeof showToast==='function') showToast('🔢 '+todo.length+' code'+(todo.length>1?'s':'')+' modifié'+(todo.length>1?'s':''),'success');
+  if(SB&&SB_MODE==='online'){
+    const res=await Promise.allSettled(todo.map(p=>syncMaterielToSupabase(p.mat)));
+    const ko=res.filter(r=>r.status==='rejected');
+    if(ko.length) console.warn('[applyMatBulkCode] Supabase non synchronisé ('+ko.length+'):',ko[0].reason);
   }
 }
 function toggleSelectAllMats(cb){
@@ -9057,8 +9142,44 @@ function libererMateriel(matId){
   <button class="btn btn-sm" style="background:#fff;color:var(--teal);font-weight:600;white-space:nowrap" onclick="ouvrirPretMulti()">📤 Prêter la sélection</button>
   <button class="btn btn-sm" style="background:#fff;color:#92400e;font-weight:600;white-space:nowrap" onclick="ouvrirImmobMulti()">📅 Immobiliser</button>
   <button class="btn btn-sm" id="mat-bulk-edit-btn" style="background:#fff;color:#1d4ed8;font-weight:600;white-space:nowrap;display:none" onclick="openMatBulkEdit()">✏️ Statut / Famille</button>
+  <button class="btn btn-sm" id="mat-bulk-code-btn" style="background:#fff;color:#6d28d9;font-weight:600;white-space:nowrap;display:none" onclick="openMatBulkCode()">🔢 Codes</button>
   <button class="btn btn-sm" id="mat-del-multi-btn" style="background:#fff;color:#a32d2d;font-weight:600;white-space:nowrap;display:none" onclick="deleteMatsMulti()">🗑 Supprimer</button>
   <button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff;white-space:nowrap" onclick="deselectAllMats()">✕ Annuler</button>
+</div>
+
+<!-- Modification groupée des codes matériels -->
+<div class="modal-bg" id="modal-mat-codes">
+  <div class="modal">
+    <div class="modal-header">
+      <strong id="mat-codes-title">🔢 Modifier les codes</strong>
+      <button class="btn btn-sm" onclick="closeModal('modal-mat-codes')">&#10005;</button>
+    </div>
+    <div style="padding:20px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;gap:16px;font-size:13px">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="radio" name="mat-codes-mode" value="renum" checked onchange="updateMatCodesMode()"> Renuméroter</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="radio" name="mat-codes-mode" value="replace" onchange="updateMatCodesMode()"> Rechercher / remplacer</label>
+      </div>
+      <div id="mat-codes-renum" style="display:grid;grid-template-columns:2fr 1fr 1fr 2fr;gap:10px">
+        <div class="form-group"><label>Préfixe</label><input id="mat-codes-prefix" placeholder="ex : BLC-" oninput="previewMatCodes()"></div>
+        <div class="form-group"><label>N° de départ</label><input type="number" id="mat-codes-start" value="1" min="0" oninput="previewMatCodes()"></div>
+        <div class="form-group"><label>Nb chiffres</label><input type="number" id="mat-codes-pad" value="3" min="1" max="10" oninput="previewMatCodes()"></div>
+        <div class="form-group"><label>Suffixe</label><input id="mat-codes-suffix" placeholder="(facultatif)" oninput="previewMatCodes()"></div>
+      </div>
+      <div id="mat-codes-replace" style="display:none;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="form-group"><label>Texte à rechercher</label><input id="mat-codes-find" placeholder="ex : OLD-" oninput="previewMatCodes()"></div>
+        <div class="form-group"><label>Remplacer par</label><input id="mat-codes-repl" placeholder="ex : NEW- (vide = supprimer)" oninput="previewMatCodes()"></div>
+      </div>
+      <div style="font-size:12px;color:var(--text3)">Les matériels sont numérotés dans l'ordre affiché dans le tableau. Les prêts, immobilisations et entretiens restent liés.</div>
+      <div id="mat-codes-msg" style="font-size:12px;font-weight:600"></div>
+      <div style="max-height:280px;overflow-y:auto;border:1px solid var(--border);border-radius:8px">
+        <table style="width:100%;font-size:13px"><thead><tr><th>Désignation</th><th>Code actuel</th><th></th><th>Nouveau code</th></tr></thead><tbody id="mat-codes-preview"></tbody></table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-mat-codes')">Annuler</button>
+      <button class="btn btn-primary" id="mat-codes-save" onclick="applyMatBulkCode()">✅ Appliquer</button>
+    </div>
+  </div>
 </div>
 
 <!-- Modification groupée statut / famille des matériels -->
