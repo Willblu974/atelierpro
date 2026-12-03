@@ -6016,12 +6016,23 @@ function addDeletedMatId(coId,id){
   if(!ids.includes(id)){ids.push(id);localStorage.setItem('ap_deleted_mat_'+coId,JSON.stringify(ids));}
 }
 let _pendingConfirm=null;
-function customConfirm(msg){
+// opts (facultatif) : {title, okLabel, icon, danger:false} — sans opts, affichage "suppression" par défaut
+function customConfirm(msg, opts){
+  opts=opts||{};
   return new Promise(function(resolve){
     _pendingConfirm=resolve;
     const el=document.getElementById('modal-confirm-del');
     if(el){
       document.getElementById('modal-confirm-del-msg').textContent=msg||'Confirmer ?';
+      const t=document.getElementById('modal-confirm-del-title');
+      const ic=document.getElementById('modal-confirm-del-icon');
+      const ok=document.getElementById('modal-confirm-del-ok');
+      if(t) t.textContent=opts.title||'Confirmer la suppression';
+      if(ic) ic.textContent=opts.icon||'⚠️';
+      if(ok){
+        ok.textContent=opts.okLabel||'🗑 Supprimer';
+        ok.className=(opts.danger===false)?'btn btn-primary':'btn btn-danger';
+      }
       el.classList.add('open');
     } else { resolve(window.confirm(msg)); }
   });
@@ -8710,7 +8721,7 @@ async function applyMatBulkCode(){
   previewMatCodes();
   const todo=_matCodesPlan.filter(p=>p.newCode!==p.oldCode);
   if(!todo.length||_matCodesPlan.some(p=>p.err)) return;
-  const ok=await customConfirm('Modifier le code de '+todo.length+' matériel'+(todo.length>1?'s':'')+' ?');
+  const ok=await customConfirm('Modifier le code de '+todo.length+' matériel'+(todo.length>1?'s':'')+' ?',{title:'Confirmer la modification',icon:'🔢',okLabel:'✅ Modifier',danger:false});
   if(!ok) return;
   todo.forEach(p=>{
     if(!p.mat.id) p.mat.id=p.oldCode; // garde l'identifiant d'origine pour ne pas casser les liens
@@ -9127,12 +9138,12 @@ function libererMateriel(matId){
 <!-- Modal confirmation suppression -->
 <div id="modal-confirm-del" class="modal-bg" style="z-index:9999">
   <div class="modal" style="max-width:380px;text-align:center">
-    <div style="font-size:2rem;margin-bottom:8px">⚠️</div>
-    <h3 style="margin:0 0 12px">Confirmer la suppression</h3>
+    <div id="modal-confirm-del-icon" style="font-size:2rem;margin-bottom:8px">⚠️</div>
+    <h3 id="modal-confirm-del-title" style="margin:0 0 12px">Confirmer la suppression</h3>
     <p id="modal-confirm-del-msg" style="color:var(--text-muted,#666);margin-bottom:20px">Supprimer ce matériel ? Cette action est irréversible.</p>
     <div style="display:flex;gap:10px;justify-content:center">
       <button class="btn" onclick="closeModal('modal-confirm-del');if(_pendingConfirm){_pendingConfirm(false);_pendingConfirm=null;}">Annuler</button>
-      <button class="btn btn-danger" style="padding:8px 20px" onclick="closeModal('modal-confirm-del');if(_pendingConfirm){_pendingConfirm(true);_pendingConfirm=null;}">🗑 Supprimer</button>
+      <button class="btn btn-danger" id="modal-confirm-del-ok" style="padding:8px 20px" onclick="closeModal('modal-confirm-del');if(_pendingConfirm){_pendingConfirm(true);_pendingConfirm=null;}">🗑 Supprimer</button>
     </div>
   </div>
 </div>
